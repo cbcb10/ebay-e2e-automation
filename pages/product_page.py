@@ -85,8 +85,12 @@ class ProductPage(BasePage):
         return chosen
 
     def add_to_cart(self) -> None:
-        """Click 'Add to cart' and wait for the confirmation overlay or the cart page."""
-        self.click(self.page.locator(self.ADD_TO_CART_SELECTOR).first)
+        """Click 'Add to cart' and wait for the confirmation overlay or the cart page.
+
+        The click does not wait for navigations itself (eBay schedules unrelated background navigations
+        that can stall it); the explicit wait below is the real success condition.
+        """
+        self.click(self.page.locator(self.ADD_TO_CART_SELECTOR).first, expect_navigation=False)
         try:
             self.page.wait_for_function(self.ADDED_TO_CART_JS)
         except PlaywrightTimeoutError as error:

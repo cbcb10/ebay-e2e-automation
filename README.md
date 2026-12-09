@@ -3,7 +3,81 @@
 End-to-end test of eBay: search products → filter by price → add items to cart → verify the cart total.
 Python 3.12 · Playwright (sync) · pytest · Allure + JUnit XML · Page Object Model · Data-Driven.
 
-> Setup, run commands and the sample report link will be completed during implementation.
+## The scenario
+
+```python
+auth_flow.login_or_guest()                                          # 1. authentication (guest by default)
+urls = search_flow.search_items_by_name_under_price("shoes", 220, 5) # 2. search + price filter + XPath + paging
+cart_flow.add_items_to_cart(urls)                                    # 3. new tab per item, random variants, screenshot + log
+cart_flow.assert_cart_total_not_exceeds(220, len(urls))              # 4. items subtotal <= 220 x count
+```
+
+Inputs come from [`data/search_scenarios.yaml`](data/search_scenarios.yaml). Each entry becomes one parametrized
+test (`id`, `query`, `max_price`, `limit`).
+
+## Prerequisites
+
+| Tool | Version used | Needed for |
+|---|---|---|
+| Python | 3.12 | everything |
+| Google Chrome | any recent | only for the `attach` profile |
+| Java (JRE/JDK) | 11+ (Temurin 21 used) | generating the Allure HTML report |
+| Allure CLI | 2.x (2.46.2 used) | generating / opening the Allure HTML report |
+
+## Setup (Windows PowerShell)
+
+```powershell
+git clone <repo-url> ebay-e2e-automation
+cd ebay-e2e-automation
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m playwright install chromium
+Copy-Item .env.example .env        # optional: profile / overrides / credentials (git-ignored)
+```
+
+## Running
+
+```powershell
+# Fast offline unit tests (price parser, Money)
+.venv\Scripts\python.exe -m pytest -m unit
+
+# Full suite with the default profile 'local' (Playwright launches a headed Chromium)
+.venv\Scripts\python.exe -m pytest
+
+# Headless (CI-style)
+$env:TEST_PROFILE = "ci"; .venv\Scripts\python.exe -m pytest
+
+# One scenario only
+.venv\Scripts\python.exe -m pytest -k shoes_under_220
+
+# If eBay's bot protection blocks Playwright's own browser: see "Bot protection & the attach profile" below
+$env:TEST_PROFILE = "attach"; .venv\Scripts\python.exe -m pytest
+```
+
+Configuration: [`config/config.yaml`](config/config.yaml) holds the defaults and the profiles (`local`, `ci`, `attach`).
+Any value can be overridden with env vars: `EBAY_BASE_URL`, `EBAY_BROWSER`, `EBAY_HEADLESS`, `EBAY_CONNECTION`,
+`EBAY_CDP_URL`, `EBAY_DEFAULT_TIMEOUT_MS`, `EBAY_NAVIGATION_TIMEOUT_MS`, `EBAY_INTERSTITIAL_MS`, `EBAY_AUTH_MODE`,
+`EBAY_RANDOM_SEED`, `EBAY_LOCALE`. Credentials come only from `EBAY_USERNAME` / `EBAY_PASSWORD`.
+
+## Reports
+
+| Output | Location |
+|---|---|
+| Allure raw results | `allure-results/` (every run) |
+| JUnit XML | `reports/junit.xml` (every run) |
+| Screenshots (per added / skipped item, cart, block pages) | `reports/screenshots/` |
+| Playwright trace on failure (also attached in Allure) | `reports/traces/<test>.zip` → `.venv\Scripts\playwright.exe show-trace <zip>` |
+| Log | `logs/run.log` |
+| **Sample run report (committed)** | [`reports/sample/index.html`](reports/sample/index.html) (single-file Allure) and [`reports/sample/junit.xml`](reports/sample/junit.xml) |
+
+```powershell
+allure serve allure-results                                              # build + open in the browser
+allure generate allure-results --clean --single-file -o reports/sample   # single-file HTML report
+```
+
+In Allure, every flow method is a step. Each item has its own sub-step with a screenshot. The cart step has a
+screenshot plus a `cart_total_check` attachment (checked value, shipping-inclusive subtotal, threshold). Failed
+tests also get the Playwright trace, a screenshot and the URL of every tab the test opened.
 
 ## Bot protection & the `attach` profile
 
