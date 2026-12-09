@@ -14,6 +14,7 @@ Uses layers:
 """
 from __future__ import annotations
 
+import allure
 import pytest
 
 from flows.auth_flow import AuthFlow
@@ -25,6 +26,8 @@ from utils.models import Scenario
 SCENARIOS: list[Scenario] = load_scenarios()
 
 
+@allure.feature("Cart")
+@allure.story("Search under price, add to cart, verify total")
 @pytest.mark.e2e
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=[s.id for s in SCENARIOS])
 def test_cart_total_within_budget(
@@ -34,4 +37,10 @@ def test_cart_total_within_budget(
     cart_flow: CartFlow,
 ) -> None:
     """Search, add items under the price limit to the cart, and verify the cart total."""
-    raise NotImplementedError
+    auth_flow.login_or_guest()
+
+    urls = search_flow.search_items_by_name_under_price(scenario.query, scenario.max_price, scenario.limit)
+    assert len(urls) <= scenario.limit, f"Got {len(urls)} URLs, limit is {scenario.limit}"
+
+    cart_flow.add_items_to_cart(urls)
+    cart_flow.assert_cart_total_not_exceeds(scenario.max_price, len(urls))

@@ -12,14 +12,23 @@ Must NOT:
     Hold raw locators.
 
 Uses layers:
-    pages (ProductPage, CartPage); utils (logger, screenshot, models); config.Settings.
+    pages (ProductPage, CartPage); utils (logger, models); config.Settings.
 """
 from __future__ import annotations
 
+from decimal import Decimal
+
 import allure
 from playwright.sync_api import Page
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from config.settings import Settings
+from pages.cart_page import CartPage
+from pages.product_page import ProductPage
+from utils.logger import get_logger
+from utils.models import ItemUnavailableError
+
+log = get_logger("CartFlow")
 
 
 class CartFlow:
@@ -27,18 +36,62 @@ class CartFlow:
 
     def __init__(self, page: Page, settings: Settings) -> None:
         """Store the main (results) page and settings."""
-        raise NotImplementedError
+        self.page = page
+        self.settings = settings
+        self.added_urls: list[str] = []
+        self.skipped: dict[str, str] = {}
 
     @allure.step("Add {urls} to cart")
     def add_items_to_cart(self, urls: list[str]) -> None:
         """Add every available item to the cart, skipping unavailable ones."""
-        raise NotImplementedError
+        for index, url in enumerate(urls, start=1):
+            with allure.step(f"Item {index}/{len(urls)}: {url}"):
+                if self._add_single_item(url, index):
+                    self.added_urls.append(url)
+        log.info("Added %d/%d items, skipped %d: %s", len(self.added_urls), len(urls), len(self.skipped), self.skipped)
 
     @allure.step("Assert cart total <= {budget_per_item} x {items_count}")
     def assert_cart_total_not_exceeds(self, budget_per_item: float, items_count: int) -> None:
         """Assert the cart subtotal does not exceed budget_per_item * items_count."""
-        raise NotImplementedError
+        cart_page = CartPage(self.page, self.settings)
+        cart_page.open_cart()
+        threshold = Decimal(str(budget_per_item)) * items_count
+        cart_page.screenshot("cart")
+
+        if cart_page.is_empty():
+            log.info("Cart is empty: total 0 <= threshold %s", threshold)
+            return
+
+        subtotal = cart_page.get_subtotal()
+        log.info("Cart subtotal %s | threshold %s x %d = %s %s | items in cart: %d",
+                 subtotal, budget_per_item, items_count, threshold, subtotal.currency, cart_page.get_items_count())
+        allure.attach(f"subtotal={subtotal}\nthreshold={threshold} {subtotal.currency}",
+                      name="cart_total_check", attachment_type=allure.attachment_type.TEXT)
+        assert subtotal.amount <= threshold, (
+            f"Cart subtotal {subtotal} exceeds {budget_per_item} x {items_count} = {threshold} {subtotal.currency}"
+        )
 
     def _add_single_item(self, url: str, index: int) -> bool:
         """Open one URL in a new tab and add it to the cart; return False if it was skipped."""
-        raise NotImplementedError
+        tab = self.page.context.new_page()
+        product_page = ProductPage(tab, self.settings)
+        try:
+            product_page.open(url)
+            product_page.wait_loaded()
+            if not product_page.is_available():
+                raise ItemUnavailableError("listing ended / out of stock / no 'Add to cart' button")
+
+            variants = product_page.select_random_variants(seed=self.settings.random_seed + index)
+            product_page.add_to_cart()
+            product_page.screenshot(f"item_{index}_added")
+            log.info("ADDED item %d: %s | variants=%s | %s", index, product_page.get_title()[:60], variants or "none", url)
+            return True
+        except (ItemUnavailableError, PlaywrightTimeoutError) as error:
+            reason = f"{type(error).__name__}: {str(error).splitlines()[0]}"
+            self.skipped[url] = reason
+            product_page.screenshot(f"item_{index}_skipped")
+            log.warning("SKIPPED item %d: %s | %s", index, reason, url)
+            return False
+        finally:
+            tab.close()
+            self.page.bring_to_front()
