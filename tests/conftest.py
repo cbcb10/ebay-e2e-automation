@@ -7,7 +7,8 @@ Responsible for:
     clean cart; cdp: the attached Chrome's own profile context, shared by
     all tests, with the cart emptied before each test), Playwright tracing,
     building the flow objects, and on failure attaching the trace, a
-    screenshot and the current URL to Allure.
+    screenshot and the current URL to Allure. Keeps the machine name out of
+    the reports (Allure "host" label, JUnit ``hostname``).
 
 Must NOT:
     Contain locators, business logic, or test assertions.
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Generator
+from pathlib import Path
 
 import allure
 import pytest
@@ -35,7 +37,29 @@ from utils.screenshot import mask_locators
 
 PHASE_REPORTS_KEY: pytest.StashKey[dict[str, pytest.TestReport]] = pytest.StashKey()
 UNSAFE_CHARS_PATTERN: re.Pattern[str] = re.compile(r"[^A-Za-z0-9_-]+")
+JUNIT_HOSTNAME_PATTERN: re.Pattern[str] = re.compile(r'\s+hostname="[^"]*"')
+REPORT_HOST_LABEL = "test-runner"
 log = get_logger("conftest")
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_configure(config: pytest.Config) -> None:
+    """Replace the machine name in Allure's "host" label with a neutral value (reports may be published)."""
+    allure_listener = config.pluginmanager.get_plugin("allure_listener")
+    if allure_listener is not None and hasattr(allure_listener, "_host"):
+        allure_listener._host = REPORT_HOST_LABEL
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    """Remove the machine name (``hostname`` attribute) from the JUnit XML written by pytest's junitxml plugin."""
+    xml_path = getattr(session.config.option, "xmlpath", None)
+    if not xml_path:
+        return
+    junit_file = Path(xml_path)
+    if junit_file.is_file():
+        content = junit_file.read_text(encoding="utf-8")
+        junit_file.write_text(JUNIT_HOSTNAME_PATTERN.sub("", content), encoding="utf-8")
 
 
 @pytest.fixture(scope="session")
