@@ -15,13 +15,47 @@ Uses layers:
 """
 from __future__ import annotations
 
+import copy
+import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import yaml
+from dotenv import load_dotenv
+
+PROJECT_ROOT: Path = Path(__file__).resolve().parent.parent
 CONFIG_PATH: Path = Path(__file__).with_name("config.yaml")
+DOTENV_PATH: Path = PROJECT_ROOT / ".env"
 PROFILE_ENV_VAR: str = "TEST_PROFILE"
 DEFAULT_PROFILE: str = "local"
+USERNAME_ENV_VAR: str = "EBAY_USERNAME"
+PASSWORD_ENV_VAR: str = "EBAY_PASSWORD"
+SUPPORTED_BROWSERS: frozenset[str] = frozenset({"chromium", "firefox", "webkit"})
+AUTH_MODE_GUEST: str = "guest"
+AUTH_MODE_LOGIN: str = "login"
+SUPPORTED_AUTH_MODES: frozenset[str] = frozenset({AUTH_MODE_GUEST, AUTH_MODE_LOGIN})
+TRUE_VALUES: frozenset[str] = frozenset({"1", "true", "yes", "on"})
+
+
+def _to_bool(value: str) -> bool:
+    """Convert an env-var string to bool ('1', 'true', 'yes', 'on' -> True)."""
+    return value.strip().lower() in TRUE_VALUES
+
+
+# env var -> (path inside the merged YAML dict, converter)
+ENV_OVERRIDES: dict[str, tuple[tuple[str, ...], Callable[[str], Any]]] = {
+    "EBAY_BASE_URL": (("base_url",), str),
+    "EBAY_BROWSER": (("browser",), str),
+    "EBAY_HEADLESS": (("headless",), _to_bool),
+    "EBAY_SLOW_MO_MS": (("slow_mo_ms",), int),
+    "EBAY_DEFAULT_TIMEOUT_MS": (("timeouts", "default_ms"), int),
+    "EBAY_NAVIGATION_TIMEOUT_MS": (("timeouts", "navigation_ms"), int),
+    "EBAY_AUTH_MODE": (("auth_mode",), str),
+    "EBAY_RANDOM_SEED": (("random_seed",), int),
+    "EBAY_LOCALE": (("locale",), str),
+}
 
 
 @dataclass(frozen=True)
@@ -49,24 +83,94 @@ class Settings:
     @property
     def is_login_mode(self) -> bool:
         """Return True when the session should authenticate with credentials."""
-        raise NotImplementedError
+        return self.auth_mode == AUTH_MODE_LOGIN
+
+    def __repr__(self) -> str:
+        """Hide the password when settings are printed or logged."""
+        masked = "***" if self.password else None
+        return (
+            f"Settings(profile={self.profile!r}, base_url={self.base_url!r}, browser={self.browser!r}, "
+            f"headless={self.headless}, auth_mode={self.auth_mode!r}, username={self.username!r}, "
+            f"password={masked!r})"
+        )
 
 
 def load_settings(config_path: Path = CONFIG_PATH, profile: str | None = None) -> Settings:
     """Build Settings from YAML defaults, the selected profile and env overrides."""
-    raise NotImplementedError
+    load_dotenv(DOTENV_PATH, override=False)
+    raw_config = _read_yaml(config_path)
+    profile_name = profile or os.getenv(PROFILE_ENV_VAR, DEFAULT_PROFILE)
+
+    profiles: dict[str, Any] = raw_config.get("profiles", {})
+    if profile_name not in profiles:
+        raise ValueError(f"Unknown profile '{profile_name}'. Available: {sorted(profiles)}")
+
+    merged = _deep_merge(raw_config.get("defaults", {}), profiles[profile_name] or {})
+    merged = _apply_env_overrides(merged)
+    settings = _build_settings(merged, profile_name)
+    _validate(settings)
+    return settings
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:
     """Read a YAML file and return its content as a dict."""
-    raise NotImplementedError
+    with path.open(encoding="utf-8") as file:
+        return yaml.safe_load(file) or {}
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     """Recursively merge ``override`` into a copy of ``base``."""
-    raise NotImplementedError
+    result = copy.deepcopy(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = _deep_merge(result[key], value)
+        else:
+            result[key] = value
+    return result
 
 
 def _apply_env_overrides(raw: dict[str, Any]) -> dict[str, Any]:
     """Override config values from EBAY_* env vars (e.g. EBAY_HEADLESS, EBAY_BROWSER)."""
-    raise NotImplementedError
+    result = copy.deepcopy(raw)
+    for env_var, (path, convert) in ENV_OVERRIDES.items():
+        value = os.getenv(env_var)
+        if value is None or value == "":
+            continue
+        target = result
+        for key in path[:-1]:
+            target = target.setdefault(key, {})
+        target[path[-1]] = convert(value)
+    return result
+
+
+def _build_settings(raw: dict[str, Any], profile_name: str) -> Settings:
+    """Map the merged config dict onto the Settings dataclass."""
+    return Settings(
+        base_url=str(raw["base_url"]).rstrip("/"),
+        browser=str(raw["browser"]),
+        headless=bool(raw["headless"]),
+        slow_mo_ms=int(raw["slow_mo_ms"]),
+        default_timeout_ms=int(raw["timeouts"]["default_ms"]),
+        navigation_timeout_ms=int(raw["timeouts"]["navigation_ms"]),
+        auth_mode=str(raw["auth_mode"]),
+        random_seed=int(raw["random_seed"]),
+        viewport_width=int(raw["viewport"]["width"]),
+        viewport_height=int(raw["viewport"]["height"]),
+        locale=str(raw["locale"]),
+        screenshots_dir=PROJECT_ROOT / raw["screenshots_dir"],
+        traces_dir=PROJECT_ROOT / raw["traces_dir"],
+        logs_dir=PROJECT_ROOT / raw["logs_dir"],
+        profile=profile_name,
+        username=os.getenv(USERNAME_ENV_VAR) or None,
+        password=os.getenv(PASSWORD_ENV_VAR) or None,
+    )
+
+
+def _validate(settings: Settings) -> None:
+    """Fail fast on invalid configuration values."""
+    if settings.browser not in SUPPORTED_BROWSERS:
+        raise ValueError(f"Unsupported browser '{settings.browser}'. Use one of {sorted(SUPPORTED_BROWSERS)}")
+    if settings.auth_mode not in SUPPORTED_AUTH_MODES:
+        raise ValueError(f"Unsupported auth_mode '{settings.auth_mode}'. Use one of {sorted(SUPPORTED_AUTH_MODES)}")
+    if settings.default_timeout_ms <= 0 or settings.navigation_timeout_ms <= 0:
+        raise ValueError("Timeouts must be positive")
