@@ -79,6 +79,42 @@ In Allure, every flow method is a step. Each item has its own sub-step with a sc
 screenshot plus a `cart_total_check` attachment (checked value, shipping-inclusive subtotal, threshold). Failed
 tests also get the Playwright trace, a screenshot and the URL of every tab the test opened.
 
+## Test results (live eBay run, 2026-12-09)
+
+Environment: Windows 11, Python 3.12.10, Playwright 1.65.3, `attach` profile (Chrome 158), guest mode, Israeli IP
+(prices shown in ILS).
+
+**Default `launch()` profiles:** blocked by eBay bot protection on this network (403 "Error Page" on the search page,
+see "Bot protection" below). The run fails fast with `CaptchaDetectedError`, as designed.
+
+**`attach` profile, full suite (sample report in `reports/sample/`): 25 / 25 passed.**
+
+| Scenario | URLs found | Added to cart | Items subtotal | Threshold | Result |
+|---|---|---|---|---|---|
+| shoes_under_220 | 5/5 | 5 | ILS 426.27 | 220 x 5 = 1100 | passed |
+| usb_cable_under_15 | 3/3 | 2 (1 skipped, see below) | ILS 24.51 | 15 x 3 = 45 | passed |
+| tshirt_under_30 | 4/4 | 4 | ILS 90.04 | 30 x 4 = 120 | passed |
+| unit tests (price parser, Money) | | | | | 22 passed |
+
+What the live runs uncovered and fixed (see git history):
+
+- **Cart total included shipping.** eBay's "Subtotal" row is items + shipping (+ discounts). The assertion now uses the
+  "Items (n)" row, as documented. The order subtotal is still logged and attached. Example: Items ILS 14.79 + Shipping
+  ILS 67.94 = Subtotal ILS 82.73.
+- **Text XPaths matched `<script>` JSON** ("Out of stock", "no items in your cart"), which marked available items as
+  unavailable. Text XPaths now skip `<script>`/`<style>`.
+- **Price ranges are split** across several elements ("ILS 10", "to", "ILS 20"). All parts are read, and the upper
+  bound is used.
+- **Clicks hung on eBay's background navigations** (Playwright: "waiting for scheduled navigations to finish").
+  In-page dropdown clicks and the "Add to cart" click use `no_wait_after`, followed by an explicit wait for the real
+  result.
+- **Variant dropdowns:** a dropdown stays open when the already-selected value is chosen (it is closed explicitly),
+  and long lists hide the placeholder (the code waits for any visible option).
+
+Known remaining point: the "add to cart" fix above was made after the full-suite sample run. In that sample run, one
+USB item was reported as skipped although it was actually added (the cart showed 3 items). A follow-up run of
+`usb_cable_under_15` with the fix passed with 3/3 items added (items subtotal ILS 30.72 <= 45).
+
 ## Bot protection & the `attach` profile
 
 **Default:** the tests start the browser with a standard Playwright `launch()` (profiles `local` = headed, `ci` = headless).
@@ -131,8 +167,12 @@ Playwright disconnects and the Chrome window stays open. To go back to the defau
 - **Unavailable items** (ended, out of stock, no "Add to cart", auction-only, rejected variant) are skipped and
   logged with a screenshot. The cart assertion still uses `len(urls)`, as in the assignment.
 - **Relevance:** results after eBay's "Results matching fewer words" divider and the "Shop on eBay" placeholder
-  card are ignored. eBay hides the "Sponsored" label from automation, so sponsored listings that match the query
-  and price are treated as normal results.
+  card are ignored. eBay deliberately obfuscates the "Sponsored" label: every card has the same hidden reversed text,
+  and the visible label is drawn from an obfuscated SVG. This is not decoded, so sponsored listings that match the
+  query and price are treated as normal results.
+- **Shared cart in `attach` mode:** the cart belongs to the attached Chrome profile, so the cart fixture empties it
+  before each test. Don't use that test profile for anything else.
+- **Speed:** eBay item pages are heavy. A 5-item scenario takes about 3–5 minutes in attach mode.
 - **Live site:** results change all the time, so the E2E test checks invariants (count <= limit, prices <= max,
   total <= threshold), not exact items.
 
