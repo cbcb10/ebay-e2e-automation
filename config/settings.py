@@ -42,6 +42,7 @@ CONNECTION_CDP: str = "cdp"
 SUPPORTED_CONNECTIONS: frozenset[str] = frozenset({CONNECTION_LAUNCH, CONNECTION_CDP})
 TRUE_VALUES: frozenset[str] = frozenset({"1", "true", "yes", "on"})
 CURRENCY_CODE_PATTERN: re.Pattern[str] = re.compile(r"^[A-Z]{3}$")
+CURRENCY_MISMATCH_HINT: str = "Set EBAY_CURRENCY (or 'currency' in config.yaml) to the currency eBay displays."
 
 
 def _to_bool(value: str) -> bool:

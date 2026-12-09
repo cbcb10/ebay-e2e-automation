@@ -25,7 +25,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from config.settings import Settings
+from config.settings import CURRENCY_MISMATCH_HINT, Settings
 from pages.cart_page import CartPage
 from pages.product_page import ProductPage
 from utils.logger import get_logger
@@ -109,12 +109,13 @@ class CartFlow:
             f"threshold = {budget_per_item} x {items_count} = {threshold}",
             name="cart_total_check", attachment_type=allure.attachment_type.TEXT,
         )
-        if subtotal.currency != threshold.currency:
+        try:
+            within_budget = subtotal <= threshold
+        except CurrencyMismatchError as error:
             raise CurrencyMismatchError(
-                f"Cart total is in {subtotal.currency}, the budget is in {threshold.currency}. "
-                "Set EBAY_CURRENCY (or 'currency' in config.yaml) to the currency eBay displays."
-            )
-        assert subtotal <= threshold, (
+                f"Cart total is in {subtotal.currency}, the budget is in {threshold.currency}. {CURRENCY_MISMATCH_HINT}"
+            ) from error
+        assert within_budget, (
             f"Cart items subtotal {subtotal} exceeds {budget_per_item} x {items_count} = {threshold}"
         )
 

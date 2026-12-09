@@ -22,7 +22,7 @@ from decimal import Decimal
 import allure
 from playwright.sync_api import Page
 
-from config.settings import Settings
+from config.settings import CURRENCY_MISMATCH_HINT, Settings
 from pages.home_page import HomePage
 from pages.search_results_page import SearchResultsPage
 from utils.logger import get_logger
@@ -100,7 +100,7 @@ class SearchFlow:
             except CurrencyMismatchError as error:
                 raise CurrencyMismatchError(
                     f"{item.url} is priced in {item.price.currency}, the budget is in {budget.currency}. "
-                    "Set EBAY_CURRENCY (or 'currency' in config.yaml) to the currency eBay displays."
+                    f"{CURRENCY_MISMATCH_HINT}"
                 ) from error
             if within_budget:
                 qualifying.append(item)
