@@ -15,6 +15,11 @@ cart_flow.assert_cart_total_not_exceeds(220, len(cart_flow.added_urls))  # 4. it
 The test fails when the search finds nothing, when no item could be added, when the cart does not hold exactly the
 items the test added, or when a price or the cart total is in another currency than the configured one.
 
+**Note on the assignment's example** (`assert_cart_total_not_exceeds(220, len(urls))`): the test passes
+`len(cart_flow.added_urls)` instead, because items that were skipped (unavailable, out of stock, …) are not in the cart
+and must not raise the threshold. Called with `len(urls)`, the check fails by design whenever an item was skipped: the
+cart then holds fewer lines than the count it was given.
+
 Inputs come from [`data/search_scenarios.yaml`](data/search_scenarios.yaml). Each entry becomes one parametrized
 test (`id`, `query`, `max_price`, `limit`).
 
@@ -27,7 +32,9 @@ test (`id`, `query`, `max_price`, `limit`).
 | Java (JRE/JDK) | 11+ (Temurin 21 used) | generating the Allure HTML report |
 | Allure CLI | 2.x (2.46.2 used) | generating / opening the Allure HTML report |
 
-## Setup (Windows PowerShell)
+## Setup
+
+Windows (PowerShell):
 
 ```powershell
 git clone <repo-url> ebay-e2e-automation
@@ -38,10 +45,28 @@ py -3.12 -m venv .venv
 Copy-Item .env.example .env        # optional: profile / overrides / credentials (git-ignored)
 ```
 
+Linux / macOS (bash/zsh):
+
+```bash
+git clone <repo-url> ebay-e2e-automation
+cd ebay-e2e-automation
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m playwright install chromium   # on Linux also: --with-deps
+cp .env.example .env               # optional: profile / overrides / credentials (git-ignored)
+```
+
 ## Running
 
+> **Currency – read this first outside Israel.** The budgets in `data/search_scenarios.yaml` are in ILS, the default
+> `currency`. eBay picks the displayed currency from your location, so outside Israel it will usually show **USD**,
+> and the run then stops with `CurrencyMismatchError` (by design: prices are never compared across currencies). Set
+> `EBAY_CURRENCY=USD` and adjust the `max_price` values in the data file to budgets that make sense in USD.
+
+Windows (PowerShell):
+
 ```powershell
-# Fast offline unit tests (price parser, Money)
+# Fast offline unit tests (price parser, Money, settings, search rule)
 .venv\Scripts\python.exe -m pytest -m unit
 
 # Full suite with the default profile 'local' (Playwright launches a headed Chromium)
@@ -53,8 +78,22 @@ $env:TEST_PROFILE = "ci"; .venv\Scripts\python.exe -m pytest
 # One scenario only
 .venv\Scripts\python.exe -m pytest -k shoes_under_220
 
+# eBay shows USD (outside Israel)
+$env:EBAY_CURRENCY = "USD"; .venv\Scripts\python.exe -m pytest
+
 # If eBay's bot protection blocks Playwright's own browser: see "Bot protection & the attach profile" below
 $env:TEST_PROFILE = "attach"; .venv\Scripts\python.exe -m pytest
+```
+
+Linux / macOS (bash/zsh):
+
+```bash
+.venv/bin/python -m pytest -m unit                      # fast offline unit tests
+.venv/bin/python -m pytest                              # full suite, profile 'local' (headed)
+TEST_PROFILE=ci .venv/bin/python -m pytest              # headless (CI-style)
+.venv/bin/python -m pytest -k shoes_under_220           # one scenario only
+EBAY_CURRENCY=USD .venv/bin/python -m pytest            # eBay shows USD
+TEST_PROFILE=attach .venv/bin/python -m pytest          # attach profile (see below)
 ```
 
 Configuration: [`config/config.yaml`](config/config.yaml) holds the defaults and the profiles (`local`, `ci`, `attach`).
@@ -63,9 +102,7 @@ These values can be overridden with env vars: `EBAY_BASE_URL`, `EBAY_BROWSER`, `
 `EBAY_AUTH_MODE`, `EBAY_RANDOM_SEED`, `EBAY_LOCALE`, `EBAY_CURRENCY`. Credentials come only from `EBAY_USERNAME` /
 `EBAY_PASSWORD`.
 
-`currency` (default `ILS`) is the currency of the `max_price` values. eBay chooses the displayed currency from your
-location. If it shows USD, run with `$env:EBAY_CURRENCY = "USD"` (and budgets that make sense in USD); otherwise the
-run stops with `CurrencyMismatchError`.
+`currency` (default `ILS`) is the currency of the `max_price` values (see the currency note above).
 
 ## Reports
 
@@ -78,10 +115,12 @@ run stops with `CurrencyMismatchError`.
 | Log | `logs/run.log` |
 | **Sample run report (committed)** | [`reports/sample/index.html`](reports/sample/index.html) (single-file Allure) and [`reports/sample/junit.xml`](reports/sample/junit.xml) |
 
-```powershell
+```bash
 allure serve allure-results                                              # build + open in the browser
 allure generate allure-results --clean --single-file -o reports/sample   # single-file HTML report
 ```
+
+(Same commands on Windows, Linux and macOS; the Allure CLI needs `JAVA_HOME` set.)
 
 In Allure, every flow method is a step. Each item has its own sub-step with a screenshot. The cart step has a
 screenshot plus a `cart_total_check` attachment (checked value, shipping-inclusive subtotal, threshold). Failed
@@ -89,8 +128,11 @@ tests also get the Playwright trace, a screenshot and the URL of every tab the t
 
 Privacy: every screenshot (per item, cart, block page, failure) masks eBay's delivery-location elements (the header
 "ship to" country + postal code and the item page's "Delivery ... to <postal code>" row) with Playwright's `mask` option.
+The machine name is kept out of the reports: Allure's "host" label is set to `test-runner`, and the `hostname`
+attribute is removed from the JUnit XML. Playwright traces (failed tests only) are **not** masked: they store page
+snapshots, including the delivery postal code, so don't publish a report of a failed run without removing them.
 
-## Test results (live eBay run, 2026-12-09)
+## Test results (live eBay, separate runs on 2026-12-09)
 
 Environment: Windows 11, Python 3.12.10, Playwright 1.65.3, `attach` profile (Chrome 158), guest mode, Israeli IP
 (prices shown in ILS).
@@ -121,9 +163,9 @@ four pytest invocations into one shared Allure results folder, with pauses betwe
   t-shirt run) and a USB attempt at 18:15 were stopped by the 403 page and not retried right away. Their results were
   removed from the shared folder before the passing run of the same scenario.
 
-The previous sample (25/25, before the strict check) is in git history (commit `66244fe`).
+This report replaced an earlier sample (25/25, a single full run made before the strict cart check was added).
 
-What the live runs uncovered and fixed (see git history):
+What the live runs uncovered and fixed during development:
 
 - **Cart total included shipping.** eBay's "Subtotal" row is items + shipping (+ discounts). The assertion now uses the
   "Items (n)" row, as documented. The order subtotal is still logged and attached. Example: Items ILS 14.79 + Shipping
@@ -161,18 +203,30 @@ Chrome uses a **dedicated test profile folder** (`%LOCALAPPDATA%\ebay-e2e-chrome
 & "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\ebay-e2e-chrome-profile" https://www.ebay.com
 ```
 
-**2. Run the tests with the attach profile** (PowerShell, from the project root):
+Linux / macOS equivalents (any dedicated folder works as the profile):
+
+```bash
+google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.ebay-e2e-chrome-profile" https://www.ebay.com   # Linux
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 \
+  --user-data-dir="$HOME/.ebay-e2e-chrome-profile" https://www.ebay.com                                          # macOS
+```
+
+**2. Run the tests with the attach profile** (from the project root):
 
 ```powershell
 $env:TEST_PROFILE = "attach"
 .venv\Scripts\python.exe -m pytest tests/test_ebay_cart.py -v
 ```
 
+```bash
+TEST_PROFILE=attach .venv/bin/python -m pytest tests/test_ebay_cart.py -v
+```
+
 All tests share that Chrome profile's own browser context: a new context would be an empty, incognito-like session
 without the profile's cookies, and eBay blocks it. Because the cart belongs to that profile, every test first empties
 it (precondition step), and only the tabs a test opened are closed afterwards. Items added by the last test stay in
-the cart until the next run. When the run ends, Playwright disconnects and the Chrome window stays open. To go back to the default launch mode:
-`Remove-Item Env:TEST_PROFILE`.
+the cart until the next run. When the run ends, Playwright disconnects and the Chrome window stays open. To go back to
+the default launch mode: `Remove-Item Env:TEST_PROFILE` (PowerShell) or `unset TEST_PROFILE` (bash/zsh).
 
 ## Assumptions & limitations
 
@@ -185,6 +239,11 @@ the cart until the next run. When the run ends, Playwright disconnects and the C
   minutes) got the attached session blocked every time it was tried. Running the scenarios separately with pauses
   worked (see "Test results"). To build one report from separate runs, pass the same `--alluredir` to each run, then
   `allure generate <dir> --clean --single-file -o reports/sample`.
+- **Why no automatic retries:** retrying against eBay makes things worse, not better. The bot protection is
+  rate-based, so every retry adds traffic and makes a block more likely, and a retry that happens to pass can hide a
+  real failure (a wrong price, a missing item). There is no rerun plugin and no retry loop. A blocked run fails fast
+  with `CaptchaDetectedError`, a screenshot of the block page and a clear message; a genuinely flaky single
+  interaction is handled by explicit waits for the expected state, not by repeating the step.
 - **Guest mode by default:** eBay supports a guest cart. Login mode (`EBAY_AUTH_MODE=login` +
   `EBAY_USERNAME`/`EBAY_PASSWORD` env vars) is a stub. It is expected to hit captcha / 2FA and is skipped when
   credentials are missing.
@@ -212,9 +271,6 @@ the cart until the next run. When the run ends, Playwright disconnects and the C
 
 ## Architecture
 
-A detailed walkthrough of every file, class and function, plus the execution flow and test evidence, is in
-[`TECHNICAL_GUIDE.md`](TECHNICAL_GUIDE.md).
-
 ```
 ebay-e2e-automation/
 ├── config/        # HOW tests run: config.yaml (defaults + profiles), settings.py
@@ -222,7 +278,7 @@ ebay-e2e-automation/
 ├── utils/         # generic helpers: price_parser, logger, screenshot, random_selector, data_loader, models
 ├── pages/         # Page Objects: base_page, home, login, search_results, product, cart
 ├── flows/         # business logic: auth_flow, search_flow, cart_flow
-├── tests/         # fixtures + scenarios: conftest, test_ebay_cart, test_price_parser
+├── tests/         # fixtures + scenarios: conftest, test_ebay_cart; unit: test_price_parser, test_settings, test_search_rules
 └── reports/       # junit.xml + sample Allure report
 ```
 
@@ -233,7 +289,7 @@ ebay-e2e-automation/
 | utils | Generic helpers with no eBay knowledge; shared models & exceptions | `price_parser.py`, `logger.py`, `screenshot.py`, `random_selector.py`, `data_loader.py`, `models.py` | nothing (external libs only) |
 | pages | One class per eBay page: locators + single actions. No business logic, no asserts | `base_page.py`, `home_page.py`, `login_page.py`, `search_results_page.py`, `product_page.py`, `cart_page.py` | utils, config.Settings |
 | flows | The assignment's business functions; decide *what* to do, use pages to do it. No locators | `auth_flow.py`, `search_flow.py`, `cart_flow.py` | pages, utils, config.Settings |
-| tests | Fixtures, parametrization, calls to flows. No locators, no logic | `conftest.py`, `test_ebay_cart.py`, `test_price_parser.py` | flows, config, utils.data_loader |
+| tests | Fixtures, parametrization, calls to flows. No locators, no logic | `conftest.py`, `test_ebay_cart.py`, `test_price_parser.py`, `test_settings.py`, `test_search_rules.py` | flows, config, utils.data_loader |
 
 ### One-way dependency rule
 

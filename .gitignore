@@ -9,6 +9,9 @@ venv/
 .idea/
 .vscode/
 
+# Local-only docs
+TECHNICAL_GUIDE.md
+
 # Secrets / session state
 .env
 .auth/
