@@ -2,7 +2,8 @@
 
 Responsible for:
     Verifying that result items are kept only when priced <= the budget (as
-    Money), that already-collected URLs are dropped, and that a price in
+    Money), that already-collected URLs and repeats on the same page are
+    dropped, and that a price in
     another currency raises CurrencyMismatchError.
 
 Must NOT:
@@ -34,6 +35,15 @@ def test_keeps_items_within_budget_and_drops_seen_urls() -> None:
     items = [_item("1", "9.99"), _item("2", "15.00"), _item("3", "15.01"), _item("4", "3")]
     seen = {"https://www.ebay.com/itm/4"}
     assert [i.title for i in SearchFlow._qualifying_items(items, BUDGET, seen)] == ["1", "2"]
+
+
+@pytest.mark.unit
+def test_same_url_twice_on_one_page_is_kept_once() -> None:
+    """eBay can list an item twice on one page; collecting it twice would add it to the cart twice."""
+    items = [_item("1", "5"), _item("1", "5"), _item("2", "6")]
+    seen: set[str] = set()
+    assert [i.title for i in SearchFlow._qualifying_items(items, BUDGET, seen)] == ["1", "2"]
+    assert seen == set(), "the caller's set must not be modified"
 
 
 @pytest.mark.unit

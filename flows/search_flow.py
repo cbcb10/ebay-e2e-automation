@@ -77,14 +77,17 @@ class SearchFlow:
 
     @staticmethod
     def _qualifying_items(items: list[ResultItem], budget: Money, seen_urls: set[str]) -> list[ResultItem]:
-        """Return the not-yet-collected items priced <= budget.
+        """Return the not-yet-collected items priced <= budget, each URL at most once.
 
-        Prices are compared as Money, so an item shown in another currency than the budget raises
-        CurrencyMismatchError instead of being compared by its bare number.
+        eBay can list the same item twice on one page, so duplicates within ``items`` are dropped too
+        (``seen_urls`` itself is not modified). Prices are compared as Money, so an item shown in
+        another currency than the budget raises CurrencyMismatchError instead of being compared by
+        its bare number.
         """
         qualifying: list[ResultItem] = []
+        taken_urls = set(seen_urls)
         for item in items:
-            if item.url in seen_urls:
+            if item.url in taken_urls:
                 continue
             try:
                 within_budget = item.price <= budget
@@ -95,4 +98,5 @@ class SearchFlow:
                 ) from error
             if within_budget:
                 qualifying.append(item)
+                taken_urls.add(item.url)
         return qualifying
