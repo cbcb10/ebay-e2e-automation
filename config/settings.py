@@ -36,6 +36,9 @@ SUPPORTED_BROWSERS: frozenset[str] = frozenset({"chromium", "firefox", "webkit"}
 AUTH_MODE_GUEST: str = "guest"
 AUTH_MODE_LOGIN: str = "login"
 SUPPORTED_AUTH_MODES: frozenset[str] = frozenset({AUTH_MODE_GUEST, AUTH_MODE_LOGIN})
+CONNECTION_LAUNCH: str = "launch"
+CONNECTION_CDP: str = "cdp"
+SUPPORTED_CONNECTIONS: frozenset[str] = frozenset({CONNECTION_LAUNCH, CONNECTION_CDP})
 TRUE_VALUES: frozenset[str] = frozenset({"1", "true", "yes", "on"})
 
 
@@ -48,6 +51,8 @@ def _to_bool(value: str) -> bool:
 ENV_OVERRIDES: dict[str, tuple[tuple[str, ...], Callable[[str], Any]]] = {
     "EBAY_BASE_URL": (("base_url",), str),
     "EBAY_BROWSER": (("browser",), str),
+    "EBAY_CONNECTION": (("connection",), str),
+    "EBAY_CDP_URL": (("cdp_url",), str),
     "EBAY_HEADLESS": (("headless",), _to_bool),
     "EBAY_SLOW_MO_MS": (("slow_mo_ms",), int),
     "EBAY_DEFAULT_TIMEOUT_MS": (("timeouts", "default_ms"), int),
@@ -64,10 +69,13 @@ class Settings:
 
     base_url: str
     browser: str
+    connection: str
+    cdp_url: str
     headless: bool
     slow_mo_ms: int
     default_timeout_ms: int
     navigation_timeout_ms: int
+    interstitial_timeout_ms: int
     auth_mode: str
     random_seed: int
     viewport_width: int
@@ -85,13 +93,18 @@ class Settings:
         """Return True when the session should authenticate with credentials."""
         return self.auth_mode == AUTH_MODE_LOGIN
 
+    @property
+    def is_cdp_connection(self) -> bool:
+        """Return True when Playwright should attach to a running Chrome instead of launching one."""
+        return self.connection == CONNECTION_CDP
+
     def __repr__(self) -> str:
         """Hide the password when settings are printed or logged."""
         masked = "***" if self.password else None
         return (
             f"Settings(profile={self.profile!r}, base_url={self.base_url!r}, browser={self.browser!r}, "
-            f"headless={self.headless}, auth_mode={self.auth_mode!r}, username={self.username!r}, "
-            f"password={masked!r})"
+            f"connection={self.connection!r}, headless={self.headless}, auth_mode={self.auth_mode!r}, "
+            f"username={self.username!r}, password={masked!r})"
         )
 
 
@@ -148,10 +161,13 @@ def _build_settings(raw: dict[str, Any], profile_name: str) -> Settings:
     return Settings(
         base_url=str(raw["base_url"]).rstrip("/"),
         browser=str(raw["browser"]),
+        connection=str(raw["connection"]),
+        cdp_url=str(raw["cdp_url"]),
         headless=bool(raw["headless"]),
         slow_mo_ms=int(raw["slow_mo_ms"]),
         default_timeout_ms=int(raw["timeouts"]["default_ms"]),
         navigation_timeout_ms=int(raw["timeouts"]["navigation_ms"]),
+        interstitial_timeout_ms=int(raw["timeouts"]["interstitial_ms"]),
         auth_mode=str(raw["auth_mode"]),
         random_seed=int(raw["random_seed"]),
         viewport_width=int(raw["viewport"]["width"]),
@@ -172,5 +188,9 @@ def _validate(settings: Settings) -> None:
         raise ValueError(f"Unsupported browser '{settings.browser}'. Use one of {sorted(SUPPORTED_BROWSERS)}")
     if settings.auth_mode not in SUPPORTED_AUTH_MODES:
         raise ValueError(f"Unsupported auth_mode '{settings.auth_mode}'. Use one of {sorted(SUPPORTED_AUTH_MODES)}")
-    if settings.default_timeout_ms <= 0 or settings.navigation_timeout_ms <= 0:
+    if settings.connection not in SUPPORTED_CONNECTIONS:
+        raise ValueError(f"Unsupported connection '{settings.connection}'. Use one of {sorted(SUPPORTED_CONNECTIONS)}")
+    if settings.is_cdp_connection and settings.browser != "chromium":
+        raise ValueError("connection 'cdp' is only supported with browser 'chromium'")
+    if min(settings.default_timeout_ms, settings.navigation_timeout_ms, settings.interstitial_timeout_ms) <= 0:
         raise ValueError("Timeouts must be positive")

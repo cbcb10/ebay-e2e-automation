@@ -3,8 +3,8 @@
 Responsible for:
     Locators and single actions on the results page: applying the min/max
     price filter, extracting result cards with XPath (url + title + parsed
-    price, skipping ghost/placeholder cards), and pagination (has next /
-    go next).
+    price, skipping ghost/placeholder cards and the "fewer words" section),
+    and pagination (has next / go next).
 
 Must NOT:
     Decide which items qualify (<= max price), how many to collect, or when
@@ -15,53 +15,136 @@ Uses layers:
 """
 from __future__ import annotations
 
+import re
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
+from playwright.sync_api import Locator
+
 from pages.base_page import BasePage
-from utils.models import ResultItem
+from utils.models import PriceParseError, ResultItem
+from utils.price_parser import parse_price
+
+ITEM_ID_PATTERN: re.Pattern[str] = re.compile(r"/itm/(?:[^/?#]+/)?(\d{6,})")
+GHOST_ITEM_ID: str = "123456"
+GHOST_TITLE: str = "Shop on eBay"
 
 
 class SearchResultsPage(BasePage):
     """The eBay search results listing (one page of results at a time)."""
 
-    # XPath (assignment requirement) - covers both known card layouts (s-item / s-card).
+    # XPath (assignment requirement). Covers both card layouts (s-item / s-card) and
+    # stops before eBay's "Results matching fewer words" section (less relevant results).
     RESULT_CARDS_XPATH: str = (
         "//ul[contains(@class,'srp-results')]"
         "/li[contains(@class,'s-item') or contains(@class,'s-card')]"
+        "[not(preceding-sibling::li[contains(@class,'srp-river-answer--REWRITE_START')])]"
     )
     CARD_LINK_XPATH: str = ".//a[contains(@href,'/itm/')]"
-    CARD_TITLE_XPATH: str = ".//*[contains(@class,'s-item__title') or contains(@class,'s-card__title')]"
-    CARD_PRICE_XPATH: str = ".//*[contains(@class,'s-item__price') or contains(@class,'s-card__price')]"
-    MIN_PRICE_INPUT_SELECTOR: str = "input[aria-label*='Minimum Value']"
-    MAX_PRICE_INPUT_SELECTOR: str = "input[aria-label*='Maximum Value']"
-    PRICE_SUBMIT_SELECTOR: str = "button[aria-label*='Submit price range']"
+    CARD_TITLE_XPATH: str = (
+        ".//*[contains(@class,'s-item__title') or contains(@class,'s-card__title')]"
+    )
+    CARD_PRICE_XPATH: str = (
+        ".//*[(contains(@class,'s-item__price') or contains(@class,'s-card__price'))"
+        " and not(contains(@class,'strikethrough'))]"
+    )
+    RESULTS_LIST_SELECTOR: str = "ul.srp-results"
+    NO_RESULTS_SELECTOR: str = ".srp-save-null-search, .srp-controls__count-heading:has-text('0 results')"
+    MIN_PRICE_INPUT_SELECTOR: str = "input[aria-label^='Minimum Value']"
+    MAX_PRICE_INPUT_SELECTOR: str = "input[aria-label^='Maximum Value']"
+    PRICE_SUBMIT_SELECTOR: str = "button[aria-label^='Submit price range']"
     NEXT_PAGE_SELECTOR: str = "a.pagination__next"
     MAX_PRICE_URL_PARAM: str = "_udhi"
     MIN_PRICE_URL_PARAM: str = "_udlo"
+    ITEM_URL_TEMPLATE: str = "{base_url}/itm/{item_id}"
 
     def wait_loaded(self) -> None:
-        """Wait until the results list (or the 'no results' message) is visible."""
-        raise NotImplementedError
+        """Run the bot-protection check, then wait for the results list or the 'no results' message."""
+        self.check_captcha()
+        self.wait_visible(
+            self.page.locator(self.RESULTS_LIST_SELECTOR).or_(self.page.locator(self.NO_RESULTS_SELECTOR)).first
+        )
 
     def has_price_filter(self) -> bool:
-        """Return True if the min/max price inputs are present on the page."""
-        raise NotImplementedError
+        """Return True if the max price input is present and visible on the page."""
+        return self.is_visible(self.page.locator(self.MAX_PRICE_INPUT_SELECTOR))
 
     def apply_price_filter(self, min_price: float | None, max_price: float | None) -> None:
         """Fill the price inputs and submit; fall back to URL params if the UI filter is absent."""
-        raise NotImplementedError
+        if self.has_price_filter():
+            self.log.info("Applying price filter via UI: min=%s max=%s", min_price, max_price)
+            if min_price is not None:
+                self.fill(self.page.locator(self.MIN_PRICE_INPUT_SELECTOR).first, self._format_price(min_price))
+            if max_price is not None:
+                self.fill(self.page.locator(self.MAX_PRICE_INPUT_SELECTOR).first, self._format_price(max_price))
+            self.click(self.page.locator(self.PRICE_SUBMIT_SELECTOR).first)
+            self.page.wait_for_url(re.compile(rf"[?&]({self.MAX_PRICE_URL_PARAM}|{self.MIN_PRICE_URL_PARAM})="))
+        else:
+            self.log.info("No UI price filter found, using URL params: min=%s max=%s", min_price, max_price)
+            self.open(self._url_with_price_params(self.page.url, min_price, max_price))
+        self.wait_loaded()
 
     def get_items(self) -> list[ResultItem]:
         """Return every valid result card on the current page (via XPath)."""
-        raise NotImplementedError
+        items: list[ResultItem] = []
+        for card in self.page.locator(f"xpath={self.RESULT_CARDS_XPATH}").all():
+            item = self._parse_card(card)
+            if item:
+                items.append(item)
+        self.log.info("Found %d valid result cards on %s", len(items), self.page.url)
+        return items
 
     def has_next_page(self) -> bool:
         """Return True if an enabled 'Next' pagination link exists."""
-        raise NotImplementedError
+        next_link = self.page.locator(self.NEXT_PAGE_SELECTOR)
+        if next_link.count() == 0:
+            return False
+        first = next_link.first
+        return first.get_attribute("aria-disabled") != "true" and bool(first.get_attribute("href"))
 
     def go_to_next_page(self) -> None:
-        """Click 'Next' and wait for the new results page to load."""
-        raise NotImplementedError
+        """Navigate to the 'Next' page URL and wait for the new results page to load."""
+        next_url = self.page.locator(self.NEXT_PAGE_SELECTOR).first.get_attribute("href")
+        if not next_url:
+            raise RuntimeError("'Next' link has no href")
+        self.open(next_url)
+        self.wait_loaded()
+
+    def _parse_card(self, card: Locator) -> ResultItem | None:
+        """Build a ResultItem from one card, or return None for ghost / incomplete cards."""
+        link = card.locator(f"xpath={self.CARD_LINK_XPATH}")
+        price = card.locator(f"xpath={self.CARD_PRICE_XPATH}")
+        if link.count() == 0 or price.count() == 0:
+            return None
+
+        url = self._normalize_item_url(link.first.get_attribute("href") or "")
+        title_locator = card.locator(f"xpath={self.CARD_TITLE_XPATH}")
+        title = title_locator.first.inner_text().strip() if title_locator.count() else ""
+        if not url or GHOST_TITLE in title:
+            return None
+        try:
+            return ResultItem(url=url, title=title, price=parse_price(price.first.inner_text()))
+        except PriceParseError as error:
+            self.log.debug("Skipping card with unparsable price (%s): %s", error, url)
+            return None
+
+    def _normalize_item_url(self, href: str) -> str:
+        """Strip tracking params and return a canonical <base_url>/itm/<id> URL ('' for ghost cards)."""
+        match = ITEM_ID_PATTERN.search(href)
+        if not match or match.group(1) == GHOST_ITEM_ID:
+            return ""
+        return self.ITEM_URL_TEMPLATE.format(base_url=self.settings.base_url, item_id=match.group(1))
+
+    def _url_with_price_params(self, url: str, min_price: float | None, max_price: float | None) -> str:
+        """Return the current URL with _udlo/_udhi price params set."""
+        parts = urlparse(url)
+        query = dict(parse_qsl(parts.query))
+        if min_price is not None:
+            query[self.MIN_PRICE_URL_PARAM] = self._format_price(min_price)
+        if max_price is not None:
+            query[self.MAX_PRICE_URL_PARAM] = self._format_price(max_price)
+        return urlunparse(parts._replace(query=urlencode(query)))
 
     @staticmethod
-    def _normalize_item_url(href: str) -> str:
-        """Strip tracking params and return a canonical https://www.ebay.com/itm/<id> URL."""
-        raise NotImplementedError
+    def _format_price(value: float) -> str:
+        """Format a price for eBay inputs (no trailing '.0' for whole numbers)."""
+        return f"{value:g}"

@@ -11,11 +11,14 @@
 defaults:
   base_url: "https://www.ebay.com"
   browser: "chromium"          # chromium | firefox | webkit
+  connection: "launch"         # launch = Playwright starts the browser | cdp = Playwright attaches to a running Chrome
+  cdp_url: "http://localhost:9222"
   headless: true
   slow_mo_ms: 0
   timeouts:
     default_ms: 15000          # element actions / expect()
     navigation_ms: 30000       # page.goto / load states
+    interstitial_ms: 15000     # max wait for eBay's self-redirecting "Checking your browser" page
   auth_mode: "guest"           # guest | login
   random_seed: 42              # variant selection reproducibility
   viewport:
@@ -32,3 +35,8 @@ profiles:
     slow_mo_ms: 100
   ci:
     headless: true
+  # Workaround for eBay bot protection: attach to a Chrome started manually with
+  # --remote-debugging-port=9222 and a dedicated test profile (see README).
+  attach:
+    connection: "cdp"
+    headless: false

@@ -28,6 +28,10 @@ class PriceParseError(ValueError):
     """Raised when a price string cannot be parsed into Money."""
 
 
+class AuthError(RuntimeError):
+    """Raised when login mode is selected but sign-in fails or credentials are missing."""
+
+
 class CurrencyMismatchError(ValueError):
     """Raised when two Money values with different currencies are compared."""
 
