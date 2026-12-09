@@ -66,6 +66,7 @@ def make_flow(monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(cart_flow, "CartPage", FakeCartPage)
 
     def factory(lines: int, subtotal: str, currency: str = CURRENCY) -> CartFlow:
+        """Configure the fake cart and return a CartFlow with minimal settings."""
         FakeCartPage.lines = lines
         FakeCartPage.subtotal = Money(Decimal(subtotal), currency)
         FakeCartPage.opened = False

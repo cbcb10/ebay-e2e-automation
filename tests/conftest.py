@@ -124,9 +124,7 @@ def page(context: BrowserContext) -> Page:
 
 @pytest.fixture
 def auth_flow(page: Page, settings: Settings) -> AuthFlow:
-    """Build the authentication flow (skips the test if login mode has no credentials)."""
-    if settings.is_login_mode and not (settings.username and settings.password):
-        pytest.skip("auth_mode=login but EBAY_USERNAME / EBAY_PASSWORD are not set")
+    """Build the authentication flow (it fails fast with AuthError if login mode has no credentials)."""
     return AuthFlow(page, settings)
 
 

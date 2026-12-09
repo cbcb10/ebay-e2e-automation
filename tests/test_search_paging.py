@@ -82,6 +82,7 @@ def make_flow(monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(search_flow, "SearchResultsPage", FakeResultsPage)
 
     def factory(pages: list[list[ResultItem]]) -> SearchFlow:
+        """Load the fake result pages and return a SearchFlow with minimal settings."""
         FakeResultsPage.pages = pages
         return SearchFlow(page=None, settings=SimpleNamespace(currency=CURRENCY))  # type: ignore[arg-type]
 

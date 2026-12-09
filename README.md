@@ -245,8 +245,8 @@ the default launch mode: `Remove-Item Env:TEST_PROFILE` (PowerShell) or `unset T
   with `CaptchaDetectedError`, a screenshot of the block page and a clear message; a genuinely flaky single
   interaction is handled by explicit waits for the expected state, not by repeating the step.
 - **Guest mode by default:** eBay supports a guest cart. Login mode (`EBAY_AUTH_MODE=login` +
-  `EBAY_USERNAME`/`EBAY_PASSWORD` env vars) is a stub. It is expected to hit captcha / 2FA and is skipped when
-  credentials are missing.
+  `EBAY_USERNAME`/`EBAY_PASSWORD` env vars) is a stub. It is expected to hit captcha / 2FA, and it fails fast with
+  `AuthError` when the credentials are missing.
 - **Currency:** `max_price` is in the configured `currency` (default ILS, `EBAY_CURRENCY` to change it). There is
   no FX conversion. Result prices and the cart total are compared as `Money`, so a price in another currency raises
   `CurrencyMismatchError` instead of being compared by its bare number.

@@ -8,7 +8,7 @@
 # Fields:
 #   id         unique scenario name (used as the pytest test id)
 #   query      search text
-#   max_price  max price per item, in the currency displayed by eBay
+#   max_price  max price per item, in the configured currency (config.yaml 'currency' / EBAY_CURRENCY)
 #   limit      max number of item URLs to collect
 # =============================================================================
 

@@ -23,6 +23,7 @@ from utils.models import AuthError
 
 log = get_logger("AuthFlow")
 
+
 class AuthFlow:
     """Business action: make sure the session is in the configured auth state."""
 

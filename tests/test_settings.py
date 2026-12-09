@@ -12,11 +12,22 @@ Uses layers:
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from config.settings import load_settings
+from config import settings as settings_module
+from config.settings import ENV_OVERRIDES, PASSWORD_ENV_VAR, PROFILE_ENV_VAR, USERNAME_ENV_VAR, load_settings
 
 PROFILE: str = "ci"
+
+
+@pytest.fixture(autouse=True)
+def isolated_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Ignore the developer's .env file and shell EBAY_* variables, so only the test's own env vars count."""
+    monkeypatch.setattr(settings_module, "DOTENV_PATH", tmp_path / ".env")
+    for name in (*ENV_OVERRIDES, PROFILE_ENV_VAR, USERNAME_ENV_VAR, PASSWORD_ENV_VAR):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.mark.unit
