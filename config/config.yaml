@@ -25,6 +25,10 @@ defaults:
     width: 1440
     height: 900
   locale: "en-US"
+  # Currency of the max_price values in data/ (no FX conversion). eBay picks the displayed currency
+  # from the buyer's location; every result price and the cart total must be in this currency,
+  # otherwise the run fails with CurrencyMismatchError. ILS = what eBay shows on the development machine.
+  currency: "ILS"
   screenshots_dir: "reports/screenshots"
   traces_dir: "reports/traces"
   logs_dir: "logs"

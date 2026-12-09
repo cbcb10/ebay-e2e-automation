@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,11 +41,17 @@ CONNECTION_LAUNCH: str = "launch"
 CONNECTION_CDP: str = "cdp"
 SUPPORTED_CONNECTIONS: frozenset[str] = frozenset({CONNECTION_LAUNCH, CONNECTION_CDP})
 TRUE_VALUES: frozenset[str] = frozenset({"1", "true", "yes", "on"})
+CURRENCY_CODE_PATTERN: re.Pattern[str] = re.compile(r"^[A-Z]{3}$")
 
 
 def _to_bool(value: str) -> bool:
     """Convert an env-var string to bool ('1', 'true', 'yes', 'on' -> True)."""
     return value.strip().lower() in TRUE_VALUES
+
+
+def _to_currency(value: str) -> str:
+    """Normalize a currency code ('ils ' -> 'ILS')."""
+    return value.strip().upper()
 
 
 # env var -> (path inside the merged YAML dict, converter)
@@ -57,9 +64,11 @@ ENV_OVERRIDES: dict[str, tuple[tuple[str, ...], Callable[[str], Any]]] = {
     "EBAY_SLOW_MO_MS": (("slow_mo_ms",), int),
     "EBAY_DEFAULT_TIMEOUT_MS": (("timeouts", "default_ms"), int),
     "EBAY_NAVIGATION_TIMEOUT_MS": (("timeouts", "navigation_ms"), int),
+    "EBAY_INTERSTITIAL_MS": (("timeouts", "interstitial_ms"), int),
     "EBAY_AUTH_MODE": (("auth_mode",), str),
     "EBAY_RANDOM_SEED": (("random_seed",), int),
     "EBAY_LOCALE": (("locale",), str),
+    "EBAY_CURRENCY": (("currency",), _to_currency),
 }
 
 
@@ -81,6 +90,7 @@ class Settings:
     viewport_width: int
     viewport_height: int
     locale: str
+    currency: str
     screenshots_dir: Path
     traces_dir: Path
     logs_dir: Path
@@ -104,6 +114,7 @@ class Settings:
         return (
             f"Settings(profile={self.profile!r}, base_url={self.base_url!r}, browser={self.browser!r}, "
             f"connection={self.connection!r}, headless={self.headless}, auth_mode={self.auth_mode!r}, "
+            f"currency={self.currency!r}, "
             f"username={self.username!r}, password={masked!r})"
         )
 
@@ -173,6 +184,7 @@ def _build_settings(raw: dict[str, Any], profile_name: str) -> Settings:
         viewport_width=int(raw["viewport"]["width"]),
         viewport_height=int(raw["viewport"]["height"]),
         locale=str(raw["locale"]),
+        currency=_to_currency(str(raw["currency"])),
         screenshots_dir=PROJECT_ROOT / raw["screenshots_dir"],
         traces_dir=PROJECT_ROOT / raw["traces_dir"],
         logs_dir=PROJECT_ROOT / raw["logs_dir"],
@@ -192,5 +204,7 @@ def _validate(settings: Settings) -> None:
         raise ValueError(f"Unsupported connection '{settings.connection}'. Use one of {sorted(SUPPORTED_CONNECTIONS)}")
     if settings.is_cdp_connection and settings.browser != "chromium":
         raise ValueError("connection 'cdp' is only supported with browser 'chromium'")
+    if not CURRENCY_CODE_PATTERN.match(settings.currency):
+        raise ValueError(f"Invalid currency '{settings.currency}'. Use a 3-letter ISO code such as ILS or USD")
     if min(settings.default_timeout_ms, settings.navigation_timeout_ms, settings.interstitial_timeout_ms) <= 0:
         raise ValueError("Timeouts must be positive")
