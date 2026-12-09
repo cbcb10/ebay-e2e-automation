@@ -4,8 +4,9 @@ Responsible for:
     search_items_by_name_under_price: search the query, apply the price
     filter when available, keep only items whose price <= max_price (as
     Money in Settings.currency, so a currency mismatch fails loudly),
-    paginate with "Next" until ``limit`` URLs are collected or pages run out,
-    and return up to ``limit`` unique item URLs (an empty list is valid).
+    paginate with "Next" until ``limit`` URLs are collected, pages run out or
+    MAX_PAGES is reached, and return up to ``limit`` unique item URLs (an
+    empty list is valid).
 
 Must NOT:
     Hold raw locators or talk to Playwright directly beyond passing the page
@@ -28,6 +29,8 @@ from utils.logger import get_logger
 from utils.models import CurrencyMismatchError, Money, ResultItem
 
 DEFAULT_LIMIT: int = 5
+# Safety cap: keeps live runs light if the price filter did not take effect and pages keep coming.
+MAX_PAGES: int = 5
 log = get_logger("SearchFlow")
 
 
@@ -64,6 +67,9 @@ class SearchFlow:
                 break
             if not self.results_page.has_next_page():
                 log.info("No more pages after page %d", page_number)
+                break
+            if page_number >= MAX_PAGES:
+                log.warning("Stopping after %d pages (MAX_PAGES) with %d/%d items", page_number, len(collected), limit)
                 break
             page_number += 1
             log.info("Only %d/%d items so far, moving to page %d", len(collected), limit, page_number)
