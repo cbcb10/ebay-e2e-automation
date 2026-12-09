@@ -41,6 +41,17 @@ class CartFlow:
         self.added_urls: list[str] = []
         self.skipped: dict[str, str] = {}
 
+    @allure.step("Precondition: empty the cart")
+    def empty_cart(self) -> None:
+        """Remove all items so the cart total reflects only this test (needed when the cart is shared)."""
+        cart_page = CartPage(self.page, self.settings)
+        cart_page.open_cart()
+        if cart_page.is_empty():
+            log.info("Cart already empty")
+            return
+        removed = cart_page.remove_all_items()
+        log.info("Removed %d leftover item(s) from the cart", removed)
+
     @allure.step("Add {urls} to cart")
     def add_items_to_cart(self, urls: list[str]) -> None:
         """Add every available item to the cart, skipping unavailable ones."""

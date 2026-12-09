@@ -131,8 +131,11 @@ def search_flow(page: Page, settings: Settings) -> SearchFlow:
 
 @pytest.fixture
 def cart_flow(page: Page, settings: Settings) -> CartFlow:
-    """Build the cart flow."""
-    return CartFlow(page, settings)
+    """Build the cart flow; in CDP mode empty the shared profile cart first (launch mode starts clean)."""
+    flow = CartFlow(page, settings)
+    if settings.is_cdp_connection:
+        flow.empty_cart()
+    return flow
 
 
 @pytest.hookimpl(wrapper=True)

@@ -28,6 +28,9 @@ from utils.models import CaptchaDetectedError
 from utils.screenshot import take_screenshot
 
 SHORT_WAIT_MS: int = 3000
+# Visible-text XPaths must skip <script>/<style>: eBay embeds page state as JSON that contains
+# phrases like "Out of stock" or "You don't have any items in your cart".
+VISIBLE_ELEMENT_XPATH: str = "//*[not(self::script or self::style)]"
 
 
 class BasePage:
@@ -37,8 +40,10 @@ class BasePage:
     BLOCK_PAGE_TITLES: tuple[str, ...] = ("Error Page | eBay", "Security Measure", "Access Denied")
     INTERSTITIAL_TITLE: str = "Pardon Our Interruption"
     INTERSTITIAL_TEXT: str = "Checking your browser before you access eBay"
-    INTERSTITIAL_TEXT_XPATH: str = f"//*[contains(text(), '{INTERSTITIAL_TEXT}')]"
-    CAPTCHA_TEXT_XPATH: str = "//*[contains(text(), 'Please verify yourself') or contains(text(), 'verify you are a human')]"
+    INTERSTITIAL_TEXT_XPATH: str = f"{VISIBLE_ELEMENT_XPATH}[contains(text(), '{INTERSTITIAL_TEXT}')]"
+    CAPTCHA_TEXT_XPATH: str = (
+        f"{VISIBLE_ELEMENT_XPATH}[contains(text(), 'Please verify yourself') or contains(text(), 'verify you are a human')]"
+    )
     INTERSTITIAL_GONE_JS: str = (
         "([title, text]) => !document.title.includes(title) && !document.body.innerText.includes(text)"
     )

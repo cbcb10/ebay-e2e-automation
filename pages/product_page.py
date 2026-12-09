@@ -16,14 +16,16 @@ from __future__ import annotations
 
 import re
 
+from playwright.sync_api import Locator
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from pages.base_page import BasePage
+from pages.base_page import VISIBLE_ELEMENT_XPATH, BasePage
 from utils.models import ItemUnavailableError
 from utils.random_selector import pick_random
 
 UNAVAILABLE_OPTION_PATTERN: re.Pattern[str] = re.compile(r"out of stock|unavailable|sold out", re.IGNORECASE)
 PLACEHOLDER_OPTION_PATTERN: re.Pattern[str] = re.compile(r"^\s*-?\s*select\b", re.IGNORECASE)
+SELECTED_SUFFIX_PATTERN: re.Pattern[str] = re.compile(r"\s*selected\s*$", re.IGNORECASE)
 PLACEHOLDER_OPTION_VALUE: str = "-1"
 
 
@@ -31,16 +33,20 @@ class ProductPage(BasePage):
     """A single eBay listing page."""
 
     TITLE_SELECTOR: str = "h1.x-item-title__mainTitle, [data-testid='x-item-title'] h1"
-    ADD_TO_CART_SELECTOR: str = "#atcBtn_btn_1, [data-testid='x-atc-action'] a, [data-testid='x-atc-action'] button"
+    ADD_TO_CART_SELECTOR: str = "#atcBtn_btn_1, [data-testid='x-atc-action'] a[data-testid='ux-call-to-action']"
+    # Listing-level messages only: variant-level "Out of stock" (one size) must not mark the whole item unavailable.
     UNAVAILABLE_MESSAGE_XPATH: str = (
-        "//*[contains(text(),'This listing has ended') or contains(text(),'This listing was ended')"
-        " or contains(text(),'This item is out of stock') or contains(text(),'Out of stock')]"
+        f"{VISIBLE_ELEMENT_XPATH}[contains(text(),'This listing has ended') or contains(text(),'This listing was ended')"
+        " or contains(text(),'This item is out of stock') or contains(text(),'is no longer available')]"
     )
     VARIANT_SELECT_SELECTOR: str = "select.x-msku__select-box"
-    VARIANT_LISTBOX_BUTTON_SELECTOR: str = ".x-msku-evo button.listbox-button__control, [data-testid='x-msku-evo'] button.listbox-button__control"
+    VARIANT_LISTBOX_BUTTON_SELECTOR: str = "[data-testid='x-msku-evo'] button.listbox-button__control"
+    LISTBOX_CONTAINER_XPATH: str = "xpath=ancestor::*[contains(concat(' ', @class, ' '), ' listbox-button ')][1]"
     LISTBOX_OPTION_SELECTOR: str = "[role='option']"
-    LISTBOX_CONTAINER_XPATH: str = "xpath=ancestor::*[contains(@class,'listbox-button')][1]"
-    VARIANT_ERROR_XPATH: str = "//*[contains(@class,'x-msku') and contains(@class,'error')] | //*[contains(text(),'Please select')]"
+    VARIANT_ERROR_XPATH: str = (
+        f"{VISIBLE_ELEMENT_XPATH}[contains(@class,'x-msku') and contains(@class,'error')]"
+        f" | {VISIBLE_ELEMENT_XPATH}[contains(text(),'Please select')]"
+    )
     ADDED_TO_CART_JS: str = (
         "() => location.host.startsWith('cart.') || "
         "[...document.querySelectorAll('[role=dialog]')].some(d => /added to (your )?cart|in your cart/i.test(d.innerText))"
@@ -80,7 +86,7 @@ class ProductPage(BasePage):
         self.check_captcha()
 
     def _select_native_dropdowns(self, seed: int | None) -> dict[str, str]:
-        """Handle <select>-based variant pickers."""
+        """Handle <select>-based variant pickers (older item page layout)."""
         chosen: dict[str, str] = {}
         for index, select in enumerate(self.page.locator(self.VARIANT_SELECT_SELECTOR).all()):
             name = select.get_attribute("aria-label") or select.get_attribute("name") or f"variant_{index}"
@@ -99,23 +105,27 @@ class ProductPage(BasePage):
         return chosen
 
     def _select_listbox_buttons(self, seed: int | None) -> dict[str, str]:
-        """Handle button/listbox-based variant pickers."""
+        """Handle button/listbox-based variant pickers (current item page layout)."""
         chosen: dict[str, str] = {}
         for index, button in enumerate(self.page.locator(self.VARIANT_LISTBOX_BUTTON_SELECTOR).all()):
-            name = (button.get_attribute("aria-label") or f"variant_{index}").strip()
+            name = button.locator(".btn__label").first.inner_text().strip(" :") if button.locator(
+                ".btn__label").count() else f"variant_{index}"
             self.click(button)
-            container = button.locator(self.LISTBOX_CONTAINER_XPATH)
-            options = container.locator(self.LISTBOX_OPTION_SELECTOR)
+            options = button.locator(self.LISTBOX_CONTAINER_XPATH).locator(self.LISTBOX_OPTION_SELECTOR)
             self.wait_visible(options.first)
-            enabled = [
-                option for option in options.all()
-                if option.get_attribute("aria-disabled") != "true"
-                and not PLACEHOLDER_OPTION_PATTERN.match(option.inner_text())
-                and not UNAVAILABLE_OPTION_PATTERN.search(option.inner_text())
-            ]
+            enabled = [option for option in options.all() if self._is_selectable(option)]
             if not enabled:
                 raise ItemUnavailableError(f"No available option for '{name}'")
             option = pick_random(enabled, seed)
-            chosen[name] = option.inner_text().strip()
+            chosen[name] = SELECTED_SUFFIX_PATTERN.sub("", option.inner_text().strip())
             self.click(option)
+            # Some variant pickers trigger a full page refresh after a choice.
+            self.page.wait_for_load_state("domcontentloaded")
         return chosen
+
+    @staticmethod
+    def _is_selectable(option: Locator) -> bool:
+        """Return True for an enabled, in-stock, non-placeholder listbox option."""
+        text = option.inner_text()
+        disabled = option.get_attribute("aria-disabled") == "true" or "disabled" in (option.get_attribute("class") or "")
+        return not disabled and not PLACEHOLDER_OPTION_PATTERN.match(text) and not UNAVAILABLE_OPTION_PATTERN.search(text)

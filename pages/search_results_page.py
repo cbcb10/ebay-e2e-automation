@@ -16,9 +16,8 @@ Uses layers:
 from __future__ import annotations
 
 import re
+from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
-
-from playwright.sync_api import Locator
 
 from pages.base_page import BasePage
 from utils.models import PriceParseError, ResultItem
@@ -50,6 +49,19 @@ class SearchResultsPage(BasePage):
         " and not(contains(@class,'strikethrough'))]"
     )
     TITLE_HIDDEN_SUFFIX: str = "Opens in a new window or tab"
+    # Evaluates the relative XPaths inside each card (document.evaluate) and returns raw strings.
+    EXTRACT_CARDS_JS: str = """(cards, [linkXp, titleXp, priceXp]) => cards.map(card => {
+        const nodes = xp => {
+            const r = document.evaluate(xp, card, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+            return Array.from({length: r.snapshotLength}, (_, i) => r.snapshotItem(i));
+        };
+        const link = nodes(linkXp)[0], title = nodes(titleXp)[0];
+        return {
+            href: link ? link.getAttribute('href') : null,
+            title: title ? title.textContent : '',
+            prices: nodes(priceXp).map(e => e.textContent.trim()),
+        };
+    })"""
     RESULTS_LIST_SELECTOR: str = "ul.srp-results"
     NO_RESULTS_SELECTOR: str = ".srp-save-null-search, .srp-controls__count-heading:has-text('0 results')"
     MIN_PRICE_INPUT_SELECTOR: str = "input[aria-label^='Minimum Value']"
@@ -87,13 +99,16 @@ class SearchResultsPage(BasePage):
         self.wait_loaded()
 
     def get_items(self) -> list[ResultItem]:
-        """Return every valid result card on the current page (via XPath)."""
-        items: list[ResultItem] = []
-        for card in self.page.locator(f"xpath={self.RESULT_CARDS_XPATH}").all():
-            item = self._parse_card(card)
-            if item:
-                items.append(item)
-        self.log.info("Found %d valid result cards on %s", len(items), self.page.url)
+        """Return every valid result card on the current page.
+
+        Cards are located with RESULT_CARDS_XPATH; link/title/price are read with the relative
+        XPaths below, evaluated in the browser in a single round trip (fast over CDP too).
+        """
+        raw_cards: list[dict[str, Any]] = self.page.locator(f"xpath={self.RESULT_CARDS_XPATH}").evaluate_all(
+            self.EXTRACT_CARDS_JS, [self.CARD_LINK_XPATH, self.CARD_TITLE_XPATH, self.CARD_PRICE_XPATH]
+        )
+        items = [item for item in (self._to_result_item(raw) for raw in raw_cards) if item]
+        self.log.info("Found %d valid result cards (of %d) on %s", len(items), len(raw_cards), self.page.url)
         return items
 
     def has_next_page(self) -> bool:
@@ -112,22 +127,15 @@ class SearchResultsPage(BasePage):
         self.open(next_url)
         self.wait_loaded()
 
-    def _parse_card(self, card: Locator) -> ResultItem | None:
-        """Build a ResultItem from one card, or return None for ghost / incomplete cards."""
-        link = card.locator(f"xpath={self.CARD_LINK_XPATH}")
-        price = card.locator(f"xpath={self.CARD_PRICE_XPATH}")
-        if link.count() == 0 or price.count() == 0:
+    def _to_result_item(self, raw: dict[str, Any]) -> ResultItem | None:
+        """Build a ResultItem from one extracted card, or return None for ghost / incomplete cards."""
+        url = self._normalize_item_url(raw.get("href") or "")
+        title = (raw.get("title") or "").replace(self.TITLE_HIDDEN_SUFFIX, "").strip()
+        prices: list[str] = raw.get("prices") or []
+        if not url or not prices or GHOST_TITLE in title:
             return None
-
-        url = self._normalize_item_url(link.first.get_attribute("href") or "")
-        title_locator = card.locator(f"xpath={self.CARD_TITLE_XPATH}")
-        raw_title = title_locator.first.inner_text() if title_locator.count() else ""
-        title = raw_title.replace(self.TITLE_HIDDEN_SUFFIX, "").strip()
-        if not url or GHOST_TITLE in title:
-            return None
-        price_text = " ".join(text.strip() for text in price.all_inner_texts())
         try:
-            return ResultItem(url=url, title=title, price=parse_price(price_text))
+            return ResultItem(url=url, title=title, price=parse_price(" ".join(prices)))
         except PriceParseError as error:
             self.log.debug("Skipping card with unparsable price (%s): %s", error, url)
             return None
