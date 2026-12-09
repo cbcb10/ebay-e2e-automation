@@ -40,7 +40,8 @@ def test_cart_total_within_budget(
     auth_flow.login_or_guest()
 
     urls = search_flow.search_items_by_name_under_price(scenario.query, scenario.max_price, scenario.limit)
-    assert len(urls) <= scenario.limit, f"Got {len(urls)} URLs, limit is {scenario.limit}"
+    assert urls, f"No item priced <= {scenario.max_price} found for '{scenario.query}'"
 
     cart_flow.add_items_to_cart(urls)
-    cart_flow.assert_cart_total_not_exceeds(scenario.max_price, len(urls))
+    # Only items actually added count; the check fails if nothing was added.
+    cart_flow.assert_cart_total_not_exceeds(scenario.max_price, len(cart_flow.added_urls))

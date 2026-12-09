@@ -4,9 +4,9 @@ Responsible for:
     add_items_to_cart: open each URL in a new tab, skip unavailable items
     (logged), select random variants, add to cart, screenshot + log per item,
     close the tab and return to the results tab.
-    assert_cart_total_not_exceeds: open the cart, read the displayed
-    subtotal, assert subtotal <= budget_per_item * items_count, and save a
-    screenshot of the cart.
+    assert_cart_total_not_exceeds: open the cart, save a screenshot, assert
+    the cart holds exactly the items this test added and that their
+    subtotal (Money, Settings.currency) <= budget_per_item * items_count.
 
 Must NOT:
     Hold raw locators.
@@ -26,7 +26,7 @@ from config.settings import Settings
 from pages.cart_page import CartPage
 from pages.product_page import ProductPage
 from utils.logger import get_logger
-from utils.models import ItemUnavailableError
+from utils.models import CurrencyMismatchError, ItemUnavailableError, Money
 
 log = get_logger("CartFlow")
 
@@ -63,29 +63,41 @@ class CartFlow:
 
     @allure.step("Assert cart total <= {budget_per_item} x {items_count}")
     def assert_cart_total_not_exceeds(self, budget_per_item: float, items_count: int) -> None:
-        """Assert the cart subtotal does not exceed budget_per_item * items_count."""
+        """Assert the cart holds exactly ``items_count`` items and their subtotal <= budget_per_item * items_count.
+
+        ``items_count`` is the number of items this test actually added (``added_urls``), so skipped items
+        do not inflate the threshold. Nothing added, a different number of cart lines, or a cart total in
+        another currency than Settings.currency all fail the check.
+        """
+        assert items_count > 0, f"No item was added to the cart, nothing to verify (skipped: {self.skipped})"
         cart_page = CartPage(self.page, self.settings)
         cart_page.open_cart()
-        threshold = Decimal(str(budget_per_item)) * items_count
         cart_page.screenshot("cart")
 
-        if cart_page.is_empty():
-            log.info("Cart is empty: total 0 <= threshold %s", threshold)
-            return
+        items_in_cart = 0 if cart_page.is_empty() else cart_page.get_items_count()
+        assert items_in_cart == items_count, (
+            f"Cart has {items_in_cart} line item(s), expected the {items_count} added by this test"
+        )
 
+        threshold = Money(Decimal(str(budget_per_item)) * items_count, self.settings.currency)
         subtotal = cart_page.get_subtotal()
         order_subtotal = cart_page.get_order_subtotal()
-        log.info("Cart items subtotal %s (order subtotal incl. shipping %s) | threshold %s x %d = %s %s | items in cart: %d",
-                 subtotal, order_subtotal, budget_per_item, items_count, threshold, subtotal.currency,
-                 cart_page.get_items_count())
+        log.info("Cart items subtotal %s (order subtotal incl. shipping %s) | threshold %s x %d = %s | items in cart: %d",
+                 subtotal, order_subtotal, budget_per_item, items_count, threshold, items_in_cart)
         allure.attach(
+            f"items in cart = {items_in_cart} (added by this test: {items_count})\n"
             f"items subtotal (checked)      = {subtotal}\n"
             f"order subtotal incl. shipping = {order_subtotal} (not checked: shipping depends on location)\n"
-            f"threshold = {budget_per_item} x {items_count} = {threshold} {subtotal.currency}",
+            f"threshold = {budget_per_item} x {items_count} = {threshold}",
             name="cart_total_check", attachment_type=allure.attachment_type.TEXT,
         )
-        assert subtotal.amount <= threshold, (
-            f"Cart items subtotal {subtotal} exceeds {budget_per_item} x {items_count} = {threshold} {subtotal.currency}"
+        if subtotal.currency != threshold.currency:
+            raise CurrencyMismatchError(
+                f"Cart total is in {subtotal.currency}, the budget is in {threshold.currency}. "
+                "Set EBAY_CURRENCY (or 'currency' in config.yaml) to the currency eBay displays."
+            )
+        assert subtotal <= threshold, (
+            f"Cart items subtotal {subtotal} exceeds {budget_per_item} x {items_count} = {threshold}"
         )
 
     def _add_single_item(self, url: str, index: int) -> bool:

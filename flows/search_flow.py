@@ -2,7 +2,8 @@
 
 Responsible for:
     search_items_by_name_under_price: search the query, apply the price
-    filter when available, keep only items whose price <= max_price,
+    filter when available, keep only items whose price <= max_price (as
+    Money in Settings.currency, so a currency mismatch fails loudly),
     paginate with "Next" until ``limit`` URLs are collected or pages run out,
     and return up to ``limit`` unique item URLs (an empty list is valid).
 
@@ -24,7 +25,7 @@ from config.settings import Settings
 from pages.home_page import HomePage
 from pages.search_results_page import SearchResultsPage
 from utils.logger import get_logger
-from utils.models import ResultItem
+from utils.models import CurrencyMismatchError, Money, ResultItem
 
 DEFAULT_LIMIT: int = 5
 log = get_logger("SearchFlow")
@@ -48,11 +49,12 @@ class SearchFlow:
         self.results_page.wait_loaded()
         self.results_page.apply_price_filter(min_price=None, max_price=max_price)
 
+        budget = Money(Decimal(str(max_price)), self.settings.currency)
         collected: list[ResultItem] = []
         seen_urls: set[str] = set()
         page_number = 1
         while True:
-            qualifying = self._qualifying_items(self.results_page.get_items(), max_price, seen_urls)
+            qualifying = self._qualifying_items(self.results_page.get_items(), budget, seen_urls)
             for item in qualifying[: limit - len(collected)]:
                 collected.append(item)
                 seen_urls.add(item.url)
@@ -74,7 +76,23 @@ class SearchFlow:
         return urls
 
     @staticmethod
-    def _qualifying_items(items: list[ResultItem], max_price: float, seen_urls: set[str]) -> list[ResultItem]:
-        """Filter items by price and drop URLs that were already collected."""
-        budget = Decimal(str(max_price))
-        return [item for item in items if item.price.amount <= budget and item.url not in seen_urls]
+    def _qualifying_items(items: list[ResultItem], budget: Money, seen_urls: set[str]) -> list[ResultItem]:
+        """Return the not-yet-collected items priced <= budget.
+
+        Prices are compared as Money, so an item shown in another currency than the budget raises
+        CurrencyMismatchError instead of being compared by its bare number.
+        """
+        qualifying: list[ResultItem] = []
+        for item in items:
+            if item.url in seen_urls:
+                continue
+            try:
+                within_budget = item.price <= budget
+            except CurrencyMismatchError as error:
+                raise CurrencyMismatchError(
+                    f"{item.url} is priced in {item.price.currency}, the budget is in {budget.currency}. "
+                    "Set EBAY_CURRENCY (or 'currency' in config.yaml) to the currency eBay displays."
+                ) from error
+            if within_budget:
+                qualifying.append(item)
+        return qualifying
