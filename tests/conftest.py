@@ -73,24 +73,40 @@ def browser(playwright_instance: Playwright, settings: Settings) -> Generator[Br
 
 @pytest.fixture
 def context(browser: Browser, settings: Settings, request: pytest.FixtureRequest) -> Generator[BrowserContext, None, None]:
-    """Create a fresh context per test with tracing; attach trace, screenshot and URL on failure."""
-    new_context = browser.new_context(
-        viewport={"width": settings.viewport_width, "height": settings.viewport_height},
-        locale=settings.locale,
-    )
-    new_context.set_default_timeout(settings.default_timeout_ms)
-    new_context.set_default_navigation_timeout(settings.navigation_timeout_ms)
-    new_context.tracing.start(screenshots=True, snapshots=True)
+    """Provide the test's context with tracing; attach trace, screenshot and URL on failure.
 
-    yield new_context
+    launch: a fresh context per test (clean cookies and cart).
+    cdp:    the attached Chrome's own profile context. A new context there would be an empty,
+            incognito-like session without the profile's cookies, which eBay's bot protection blocks.
+    """
+    owns_context = not settings.is_cdp_connection
+    if owns_context:
+        test_context = browser.new_context(
+            viewport={"width": settings.viewport_width, "height": settings.viewport_height},
+            locale=settings.locale,
+        )
+    else:
+        test_context = browser.contexts[0]
+    pages_before = set(test_context.pages)
+    test_context.set_default_timeout(settings.default_timeout_ms)
+    test_context.set_default_navigation_timeout(settings.navigation_timeout_ms)
+    test_context.tracing.start(screenshots=True, snapshots=True)
+
+    yield test_context
 
     reports = request.node.stash.get(PHASE_REPORTS_KEY, {})
     failed = any(report.failed for report in reports.values())
     if failed:
-        _attach_failure_artifacts(new_context, settings, request.node.name)
+        _attach_failure_artifacts(test_context, settings, request.node.name, pages_before)
     else:
-        new_context.tracing.stop()
-    new_context.close()
+        test_context.tracing.stop()
+
+    if owns_context:
+        test_context.close()
+    else:
+        # Close only the tabs this test opened; the user's Chrome window and tabs stay untouched.
+        for opened_page in set(test_context.pages) - pages_before:
+            opened_page.close()
 
 
 @pytest.fixture
@@ -129,8 +145,10 @@ def pytest_runtest_makereport(
     return report
 
 
-def _attach_failure_artifacts(context: BrowserContext, settings: Settings, test_name: str) -> None:
-    """Save the Playwright trace and a screenshot + URL of every open tab, and attach them to Allure."""
+def _attach_failure_artifacts(
+    context: BrowserContext, settings: Settings, test_name: str, pages_before: set[Page]
+) -> None:
+    """Save the Playwright trace and a screenshot + URL of every tab the test opened, and attach them to Allure."""
     safe_name = UNSAFE_CHARS_PATTERN.sub("_", test_name)
     settings.traces_dir.mkdir(parents=True, exist_ok=True)
     trace_path = settings.traces_dir / f"{safe_name}.zip"
@@ -138,7 +156,8 @@ def _attach_failure_artifacts(context: BrowserContext, settings: Settings, test_
     allure.attach.file(str(trace_path), name="playwright-trace", extension="zip")
     log.error("Test failed - trace saved to %s (open with: playwright show-trace)", trace_path)
 
-    for index, open_page in enumerate(context.pages):
+    test_pages = [p for p in context.pages if p not in pages_before]
+    for index, open_page in enumerate(test_pages):
         if open_page.is_closed():
             continue
         allure.attach(open_page.url, name=f"failure_url_tab_{index}", attachment_type=allure.attachment_type.URI_LIST)

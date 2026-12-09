@@ -43,15 +43,18 @@ class SearchResultsPage(BasePage):
     CARD_TITLE_XPATH: str = (
         ".//*[contains(@class,'s-item__title') or contains(@class,'s-card__title')]"
     )
+    # A range is split into several price elements ("ILS 10.00", " to ", "ILS 20.00"), so all are read.
+    # Previous ("was") prices carry a 'strikethrough' class and no '__price' class, so they never match.
     CARD_PRICE_XPATH: str = (
         ".//*[(contains(@class,'s-item__price') or contains(@class,'s-card__price'))"
         " and not(contains(@class,'strikethrough'))]"
     )
+    TITLE_HIDDEN_SUFFIX: str = "Opens in a new window or tab"
     RESULTS_LIST_SELECTOR: str = "ul.srp-results"
     NO_RESULTS_SELECTOR: str = ".srp-save-null-search, .srp-controls__count-heading:has-text('0 results')"
     MIN_PRICE_INPUT_SELECTOR: str = "input[aria-label^='Minimum Value']"
     MAX_PRICE_INPUT_SELECTOR: str = "input[aria-label^='Maximum Value']"
-    PRICE_SUBMIT_SELECTOR: str = "button[aria-label^='Submit price range']"
+    PRICE_SUBMIT_SELECTOR: str = "button[title='Submit price range']"
     NEXT_PAGE_SELECTOR: str = "a.pagination__next"
     MAX_PRICE_URL_PARAM: str = "_udhi"
     MIN_PRICE_URL_PARAM: str = "_udlo"
@@ -118,11 +121,13 @@ class SearchResultsPage(BasePage):
 
         url = self._normalize_item_url(link.first.get_attribute("href") or "")
         title_locator = card.locator(f"xpath={self.CARD_TITLE_XPATH}")
-        title = title_locator.first.inner_text().strip() if title_locator.count() else ""
+        raw_title = title_locator.first.inner_text() if title_locator.count() else ""
+        title = raw_title.replace(self.TITLE_HIDDEN_SUFFIX, "").strip()
         if not url or GHOST_TITLE in title:
             return None
+        price_text = " ".join(text.strip() for text in price.all_inner_texts())
         try:
-            return ResultItem(url=url, title=title, price=parse_price(price.first.inner_text()))
+            return ResultItem(url=url, title=title, price=parse_price(price_text))
         except PriceParseError as error:
             self.log.debug("Skipping card with unparsable price (%s): %s", error, url)
             return None
