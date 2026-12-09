@@ -74,12 +74,18 @@ class CartFlow:
             return
 
         subtotal = cart_page.get_subtotal()
-        log.info("Cart subtotal %s | threshold %s x %d = %s %s | items in cart: %d",
-                 subtotal, budget_per_item, items_count, threshold, subtotal.currency, cart_page.get_items_count())
-        allure.attach(f"subtotal={subtotal}\nthreshold={threshold} {subtotal.currency}",
-                      name="cart_total_check", attachment_type=allure.attachment_type.TEXT)
+        order_subtotal = cart_page.get_order_subtotal()
+        log.info("Cart items subtotal %s (order subtotal incl. shipping %s) | threshold %s x %d = %s %s | items in cart: %d",
+                 subtotal, order_subtotal, budget_per_item, items_count, threshold, subtotal.currency,
+                 cart_page.get_items_count())
+        allure.attach(
+            f"items subtotal (checked)      = {subtotal}\n"
+            f"order subtotal incl. shipping = {order_subtotal} (not checked: shipping depends on location)\n"
+            f"threshold = {budget_per_item} x {items_count} = {threshold} {subtotal.currency}",
+            name="cart_total_check", attachment_type=allure.attachment_type.TEXT,
+        )
         assert subtotal.amount <= threshold, (
-            f"Cart subtotal {subtotal} exceeds {budget_per_item} x {items_count} = {threshold} {subtotal.currency}"
+            f"Cart items subtotal {subtotal} exceeds {budget_per_item} x {items_count} = {threshold} {subtotal.currency}"
         )
 
     def _add_single_item(self, url: str, index: int) -> bool:

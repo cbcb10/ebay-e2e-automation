@@ -65,10 +65,18 @@ class ProductPage(BasePage):
         return self.page.locator(self.TITLE_SELECTOR).first.inner_text().strip()
 
     def is_available(self) -> bool:
-        """Return True if the listing is active and has an 'Add to cart' button."""
-        if self.page.locator(f"xpath={self.UNAVAILABLE_MESSAGE_XPATH}").count() > 0:
+        """Return True if the listing is active and has an 'Add to cart' button.
+
+        Waits (default timeout) for either the button or an 'ended / out of stock' message, so a
+        slow-loading page is not mistaken for an unavailable one.
+        """
+        add_to_cart = self.page.locator(self.ADD_TO_CART_SELECTOR)
+        unavailable = self.page.locator(f"xpath={self.UNAVAILABLE_MESSAGE_XPATH}")
+        try:
+            add_to_cart.or_(unavailable).first.wait_for(state="visible")
+        except PlaywrightTimeoutError:
             return False
-        return self.is_visible(self.page.locator(self.ADD_TO_CART_SELECTOR))
+        return unavailable.count() == 0 and add_to_cart.first.is_visible()
 
     def select_random_variants(self, seed: int | None = None) -> dict[str, str]:
         """Pick a random enabled value for every mandatory variant; return {variant: value}."""

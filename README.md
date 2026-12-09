@@ -50,7 +50,10 @@ Playwright disconnects and the Chrome window stays open. To go back to the defau
   There is no FX conversion. Comparing different currencies raises an error instead of giving a wrong answer.
 - **Price ranges** ("$10.00 to $20.00") are judged by their **upper bound**, so any random variant stays within budget.
 - **Quantity stays 1.** A random quantity would make `total <= budget x count` meaningless.
-- **Cart total** = the items **subtotal** as displayed (shipping / import fees / tax excluded, they depend on location).
+- **Cart total:** the check uses the cart's **items subtotal**, the "Items (n)" row of eBay's order summary
+  (the sum of item prices) as displayed. eBay's "Subtotal" row adds shipping, which depends on the buyer's location.
+  It isn't asserted, but it is logged and attached to the Allure report next to the checked value. Example from a
+  real run: Items ILS 14.79 + Shipping ILS 67.94 = Subtotal ILS 82.73.
 - **Unavailable items** (ended, out of stock, no "Add to cart", auction-only, rejected variant) are skipped and
   logged with a screenshot. The cart assertion still uses `len(urls)`, as in the assignment.
 - **Relevance:** results after eBay's "Results matching fewer words" divider and the "Shop on eBay" placeholder
