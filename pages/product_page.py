@@ -43,6 +43,8 @@ class ProductPage(BasePage):
     VARIANT_LISTBOX_BUTTON_SELECTOR: str = "[data-testid='x-msku-evo'] button.listbox-button__control"
     LISTBOX_CONTAINER_XPATH: str = "xpath=ancestor::*[contains(concat(' ', @class, ' '), ' listbox-button ')][1]"
     LISTBOX_OPTION_SELECTOR: str = "[role='option']"
+    EXPANDED_ATTRIBUTE: str = "aria-expanded"
+    COLLAPSED_SELECTOR: str = "[aria-expanded='false']"
     VARIANT_ERROR_XPATH: str = (
         f"{VISIBLE_ELEMENT_XPATH}[contains(@class,'x-msku') and contains(@class,'error')]"
         f" | {VISIBLE_ELEMENT_XPATH}[contains(text(),'Please select')]"
@@ -110,7 +112,7 @@ class ProductPage(BasePage):
         for index, button in enumerate(self.page.locator(self.VARIANT_LISTBOX_BUTTON_SELECTOR).all()):
             name = button.locator(".btn__label").first.inner_text().strip(" :") if button.locator(
                 ".btn__label").count() else f"variant_{index}"
-            self.click(button)
+            self.click(button, expect_navigation=False)
             options = button.locator(self.LISTBOX_CONTAINER_XPATH).locator(self.LISTBOX_OPTION_SELECTOR)
             self.wait_visible(options.first)
             enabled = [option for option in options.all() if self._is_selectable(option)]
@@ -118,10 +120,17 @@ class ProductPage(BasePage):
                 raise ItemUnavailableError(f"No available option for '{name}'")
             option = pick_random(enabled, seed)
             chosen[name] = SELECTED_SUFFIX_PATTERN.sub("", option.inner_text().strip())
-            self.click(option)
+            self.click(option, expect_navigation=False)
+            self._close_listbox(button)
             # Some variant pickers trigger a full page refresh after a choice.
             self.page.wait_for_load_state("domcontentloaded")
         return chosen
+
+    def _close_listbox(self, button: Locator) -> None:
+        """Close the dropdown if it stayed open (eBay keeps it open when the already-selected value is chosen)."""
+        if button.get_attribute(self.EXPANDED_ATTRIBUTE) == "true":
+            self.page.keyboard.press("Escape")
+        button.and_(self.page.locator(self.COLLAPSED_SELECTOR)).wait_for(state="visible")
 
     @staticmethod
     def _is_selectable(option: Locator) -> bool:

@@ -61,11 +61,15 @@ class BasePage:
         self.page.goto(full_url, wait_until="domcontentloaded")
         self.check_captcha()
 
-    def click(self, locator: Locator) -> None:
-        """Wait until the element is visible, scroll to it and click it (Playwright auto-waits for enabled/stable)."""
+    def click(self, locator: Locator, expect_navigation: bool = True) -> None:
+        """Wait until the element is visible, scroll to it and click it (Playwright auto-waits for enabled/stable).
+
+        ``expect_navigation=False`` is for in-page widgets (dropdowns): it stops Playwright from waiting on
+        unrelated background navigations that eBay item pages schedule while still loading.
+        """
         locator.wait_for(state="visible")
         locator.scroll_into_view_if_needed()
-        locator.click()
+        locator.click(no_wait_after=not expect_navigation)
 
     def fill(self, locator: Locator, text: str) -> None:
         """Wait until the input is visible, clear it and type the given text."""
