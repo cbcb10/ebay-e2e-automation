@@ -7,59 +7,35 @@ Responsible for:
     clean cart; cdp: the attached Chrome's own profile context, shared by
     all tests, with the cart emptied before each test), Playwright tracing,
     building the flow objects, and on failure attaching the trace, a
-    screenshot and the current URL to Allure. Keeps the machine name out of
-    the reports (Allure "host" label, JUnit ``hostname``).
+    screenshot and the current URL to Allure. Cleanup (closing the context or
+    the test's tabs) always runs, even if saving the failure artifacts fails.
 
 Must NOT:
     Contain locators, business logic, or test assertions.
 
 Uses layers:
-    config (load_settings); flows (AuthFlow, SearchFlow, CartFlow); utils (logger, screenshot masks);
-    pages.base_page (PRIVATE_INFO_SELECTORS, the elements masked in failure screenshots).
+    config (load_settings); flows (AuthFlow, SearchFlow, CartFlow); utils (logger, safe_name);
+    pages.base_page (BasePage.screenshot, for masked failure screenshots).
 """
 from __future__ import annotations
 
-import re
 from collections.abc import Generator
-from pathlib import Path
 
 import allure
 import pytest
 from playwright.sync_api import Browser, BrowserContext, Page, Playwright, sync_playwright
+from playwright.sync_api import Error as PlaywrightError
 
 from config.settings import Settings, load_settings
 from flows.auth_flow import AuthFlow
 from flows.cart_flow import CartFlow
 from flows.search_flow import SearchFlow
-from pages.base_page import PRIVATE_INFO_SELECTORS
+from pages.base_page import BasePage
 from utils.logger import configure_logging, get_logger
-from utils.screenshot import mask_locators
+from utils.screenshot import safe_name
 
 PHASE_REPORTS_KEY: pytest.StashKey[dict[str, pytest.TestReport]] = pytest.StashKey()
-UNSAFE_CHARS_PATTERN: re.Pattern[str] = re.compile(r"[^A-Za-z0-9_-]+")
-JUNIT_HOSTNAME_PATTERN: re.Pattern[str] = re.compile(r'\s+hostname="[^"]*"')
-REPORT_HOST_LABEL = "test-runner"
 log = get_logger("conftest")
-
-
-@pytest.hookimpl(trylast=True)
-def pytest_configure(config: pytest.Config) -> None:
-    """Replace the machine name in Allure's "host" label with a neutral value (reports may be published)."""
-    allure_listener = config.pluginmanager.get_plugin("allure_listener")
-    if allure_listener is not None and hasattr(allure_listener, "_host"):
-        allure_listener._host = REPORT_HOST_LABEL
-
-
-@pytest.hookimpl(trylast=True)
-def pytest_sessionfinish(session: pytest.Session) -> None:
-    """Remove the machine name (``hostname`` attribute) from the JUnit XML written by pytest's junitxml plugin."""
-    xml_path = getattr(session.config.option, "xmlpath", None)
-    if not xml_path:
-        return
-    junit_file = Path(xml_path)
-    if junit_file.is_file():
-        content = junit_file.read_text(encoding="utf-8")
-        junit_file.write_text(JUNIT_HOSTNAME_PATTERN.sub("", content), encoding="utf-8")
 
 
 @pytest.fixture(scope="session")
@@ -125,17 +101,19 @@ def context(browser: Browser, settings: Settings, request: pytest.FixtureRequest
 
     reports = request.node.stash.get(PHASE_REPORTS_KEY, {})
     failed = any(report.failed for report in reports.values())
-    if failed:
-        _attach_failure_artifacts(test_context, settings, request.node.name, pages_before)
-    else:
-        test_context.tracing.stop()
-
-    if owns_context:
-        test_context.close()
-    else:
-        # Close only the tabs this test opened; the user's Chrome window and tabs stay untouched.
-        for opened_page in set(test_context.pages) - pages_before:
-            opened_page.close()
+    try:
+        if failed:
+            _attach_failure_artifacts(test_context, settings, request.node.name, pages_before)
+        else:
+            test_context.tracing.stop()
+    finally:
+        if owns_context:
+            test_context.close()
+        else:
+            # Close only the tabs this test opened; the user's Chrome window and tabs stay untouched.
+            for opened_page in set(test_context.pages) - pages_before:
+                if not opened_page.is_closed():
+                    opened_page.close()
 
 
 @pytest.fixture
@@ -180,10 +158,13 @@ def pytest_runtest_makereport(
 def _attach_failure_artifacts(
     context: BrowserContext, settings: Settings, test_name: str, pages_before: set[Page]
 ) -> None:
-    """Save the Playwright trace and a screenshot + URL of every tab the test opened, and attach them to Allure."""
-    safe_name = UNSAFE_CHARS_PATTERN.sub("_", test_name)
+    """Save the Playwright trace and a screenshot + URL of every tab the test opened, and attach them to Allure.
+
+    Best effort: a tab that cannot be captured (crashed, hanging) is logged and skipped, so one broken
+    tab does not hide the others or the original test failure.
+    """
     settings.traces_dir.mkdir(parents=True, exist_ok=True)
-    trace_path = settings.traces_dir / f"{safe_name}.zip"
+    trace_path = settings.traces_dir / f"{safe_name(test_name, fallback='test')}.zip"
     context.tracing.stop(path=str(trace_path))
     allure.attach.file(str(trace_path), name="playwright-trace", extension="zip")
     log.error("Test failed - trace saved to %s (open with: playwright show-trace)", trace_path)
@@ -192,6 +173,11 @@ def _attach_failure_artifacts(
     for index, open_page in enumerate(test_pages):
         if open_page.is_closed():
             continue
-        allure.attach(open_page.url, name=f"failure_url_tab_{index}", attachment_type=allure.attachment_type.URI_LIST)
-        screenshot = open_page.screenshot(full_page=False, mask=mask_locators(open_page, PRIVATE_INFO_SELECTORS))
-        allure.attach(screenshot, name=f"failure_screenshot_tab_{index}", attachment_type=allure.attachment_type.PNG)
+        try:
+            allure.attach(open_page.url, name=f"failure_url_tab_{index}",
+                          attachment_type=allure.attachment_type.URI_LIST)
+            # BasePage.screenshot masks the private delivery-location elements, like every other screenshot.
+            BasePage(open_page, settings).screenshot(f"failure_screenshot_tab_{index}")
+        except PlaywrightError as error:
+            log.warning("Could not capture failure screenshot of tab %d (%s): %s",
+                        index, open_page.url, str(error).splitlines()[0] if str(error) else type(error).__name__)

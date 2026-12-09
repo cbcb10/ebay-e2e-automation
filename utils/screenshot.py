@@ -48,7 +48,11 @@ def mask_locators(page: Page, selectors: Sequence[str]) -> list[Locator]:
     return [page.locator(selector) for selector in selectors]
 
 
+def safe_name(name: str, fallback: str = "file") -> str:
+    """Convert an arbitrary label (e.g. a parametrized test name) into a filesystem-safe name."""
+    return UNSAFE_CHARS_PATTERN.sub("_", name).strip("_")[:MAX_NAME_LENGTH] or fallback
+
+
 def _safe_file_name(name: str) -> str:
-    """Convert an arbitrary label into a filesystem-safe, timestamped file name."""
-    slug = UNSAFE_CHARS_PATTERN.sub("_", name).strip("_")[:MAX_NAME_LENGTH] or "screenshot"
-    return f"{datetime.now().strftime(TIMESTAMP_FORMAT)}_{slug}"
+    """Return a filesystem-safe, timestamped file name for a screenshot."""
+    return f"{datetime.now().strftime(TIMESTAMP_FORMAT)}_{safe_name(name, fallback='screenshot')}"

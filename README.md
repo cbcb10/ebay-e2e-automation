@@ -128,8 +128,8 @@ tests also get the Playwright trace, a screenshot and the URL of every tab the t
 
 Privacy: every screenshot (per item, cart, block page, failure) masks eBay's delivery-location elements (the header
 "ship to" country + postal code and the item page's "Delivery ... to <postal code>" row) with Playwright's `mask` option.
-The machine name is kept out of the reports: Allure's "host" label is set to `test-runner`, and the `hostname`
-attribute is removed from the JUnit XML. Playwright traces (failed tests only) are **not** masked: they store page
+Allure's "host" label and the JUnit `hostname` attribute contain the machine name; it was removed from the published
+sample only (the test code does not change it). Playwright traces (failed tests only) are **not** masked: they store page
 snapshots, including the delivery postal code, so don't publish a report of a failed run without removing them.
 
 ## Test results (live eBay, separate runs on 2026-12-09)
