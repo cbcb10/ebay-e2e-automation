@@ -86,7 +86,7 @@ class Settings:
     navigation_timeout_ms: int
     interstitial_timeout_ms: int
     auth_mode: str
-    random_seed: int
+    random_seed: int | None
     viewport_width: int
     viewport_height: int
     locale: str
@@ -180,7 +180,7 @@ def _build_settings(raw: dict[str, Any], profile_name: str) -> Settings:
         navigation_timeout_ms=int(raw["timeouts"]["navigation_ms"]),
         interstitial_timeout_ms=int(raw["timeouts"]["interstitial_ms"]),
         auth_mode=str(raw["auth_mode"]),
-        random_seed=int(raw["random_seed"]),
+        random_seed=None if raw["random_seed"] is None else int(raw["random_seed"]),
         viewport_width=int(raw["viewport"]["width"]),
         viewport_height=int(raw["viewport"]["height"]),
         locale=str(raw["locale"]),

@@ -251,6 +251,9 @@ the default launch mode: `Remove-Item Env:TEST_PROFILE` (PowerShell) or `unset T
   no FX conversion. Result prices and the cart total are compared as `Money`, so a price in another currency raises
   `CurrencyMismatchError` instead of being compared by its bare number.
 - **Price ranges** ("$10.00 to $20.00") are judged by their **upper bound**, so any random variant stays within budget.
+- **Random variants:** for every variant picker (size, color, …) the flow picks a random value among the available
+  ones (disabled, out-of-stock and placeholder options are excluded). Each test uses a new random seed, logged and
+  attached to Allure as `variant_seed`; `EBAY_RANDOM_SEED=<seed>` replays the same choices.
 - **Quantity stays 1.** A random quantity would make `total <= budget x count` meaningless.
 - **Cart total:** the check uses the cart's **items subtotal**, the "Items (n)" row of eBay's order summary
   (the sum of item prices) as displayed. eBay's "Subtotal" row adds shipping, which depends on the buyer's location.

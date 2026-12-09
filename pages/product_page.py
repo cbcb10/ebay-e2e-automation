@@ -2,31 +2,37 @@
 
 Responsible for:
     Locators and single actions on an item page: checking availability,
-    selecting random values for mandatory variants (size/color, enabled
-    options only - quantity stays 1), and clicking "Add to cart" (accepting
-    either the confirmation overlay or a redirect to the cart).
+    listing the AVAILABLE values of every variant picker (size/color;
+    quantity stays 1) and selecting the value the caller chose, and clicking
+    "Add to cart" (accepting either the confirmation overlay or a redirect
+    to the cart).
 
 Must NOT:
-    Loop over items, manage tabs, decide to skip items, or assert.
+    Decide WHICH variant value to take (the flow passes a chooser, e.g. a
+    random pick), loop over items, manage tabs, decide to skip items, or
+    assert.
 
 Uses layers:
-    pages.base_page (BasePage); utils.random_selector; utils.models.
+    pages.base_page (BasePage); utils.models.
 """
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from playwright.sync_api import Locator
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from pages.base_page import VISIBLE_ELEMENT_XPATH, BasePage
 from utils.models import ItemUnavailableError
-from utils.random_selector import pick_random
 
 UNAVAILABLE_OPTION_PATTERN: re.Pattern[str] = re.compile(r"out of stock|unavailable|sold out", re.IGNORECASE)
 PLACEHOLDER_OPTION_PATTERN: re.Pattern[str] = re.compile(r"^\s*-?\s*select\b", re.IGNORECASE)
 SELECTED_SUFFIX_PATTERN: re.Pattern[str] = re.compile(r"\s*selected\s*$", re.IGNORECASE)
 PLACEHOLDER_OPTION_VALUE: str = "-1"
+
+# Called with (variant name, texts of its available options); returns the text to select.
+VariantChooser = Callable[[str, list[str]], str]
 
 
 class ProductPage(BasePage):
@@ -41,6 +47,8 @@ class ProductPage(BasePage):
     )
     VARIANT_SELECT_SELECTOR: str = "select.x-msku__select-box"
     VARIANT_LISTBOX_BUTTON_SELECTOR: str = "[data-testid='x-msku-evo'] button.listbox-button__control"
+    VARIANT_LABEL_SELECTOR: str = ".btn__label"
+    VARIANT_LABEL_TRIM_CHARS: str = " :"
     LISTBOX_CONTAINER_XPATH: str = "xpath=ancestor::*[contains(concat(' ', @class, ' '), ' listbox-button ')][1]"
     LISTBOX_OPTION_SELECTOR: str = "[role='option']"
     EXPANDED_ATTRIBUTE: str = "aria-expanded"
@@ -78,10 +86,13 @@ class ProductPage(BasePage):
             return False
         return unavailable.count() == 0 and add_to_cart.first.is_visible()
 
-    def select_random_variants(self, seed: int | None = None) -> dict[str, str]:
-        """Pick a random enabled value for every mandatory variant; return {variant: value}."""
-        chosen = self._select_native_dropdowns(seed)
-        chosen.update(self._select_listbox_buttons(seed))
+    def select_variants(self, choose: VariantChooser) -> dict[str, str]:
+        """Select a value for every variant picker; ``choose`` decides among the available values.
+
+        Raises ItemUnavailableError if a picker has no available value. Returns {variant: value}.
+        """
+        chosen = self._select_native_dropdowns(choose)
+        chosen.update(self._select_listbox_buttons(choose))
         return chosen
 
     def add_to_cart(self) -> None:
@@ -99,7 +110,7 @@ class ProductPage(BasePage):
             raise ItemUnavailableError("No 'added to cart' confirmation appeared") from error
         self.check_captcha()
 
-    def _select_native_dropdowns(self, seed: int | None) -> dict[str, str]:
+    def _select_native_dropdowns(self, choose: VariantChooser) -> dict[str, str]:
         """Handle <select>-based variant pickers (older item page layout)."""
         chosen: dict[str, str] = {}
         for index, select in enumerate(self.page.locator(self.VARIANT_SELECT_SELECTOR).all()):
@@ -113,32 +124,41 @@ class ProductPage(BasePage):
             ]
             if not options:
                 raise ItemUnavailableError(f"No available option for '{name}'")
-            option = pick_random(options, seed)
+            texts = [option["text"] for option in options]
+            option = options[texts.index(choose(name, texts))]
             select.select_option(value=option["value"])
             chosen[name] = option["text"]
         return chosen
 
-    def _select_listbox_buttons(self, seed: int | None) -> dict[str, str]:
+    def _select_listbox_buttons(self, choose: VariantChooser) -> dict[str, str]:
         """Handle button/listbox-based variant pickers (current item page layout)."""
         chosen: dict[str, str] = {}
         for index, button in enumerate(self.page.locator(self.VARIANT_LISTBOX_BUTTON_SELECTOR).all()):
-            name = button.locator(".btn__label").first.inner_text().strip(" :") if button.locator(
-                ".btn__label").count() else f"variant_{index}"
+            name = self._variant_name(button, index)
             self.click(button, expect_navigation=False)
             options = button.locator(self.LISTBOX_CONTAINER_XPATH).locator(self.LISTBOX_OPTION_SELECTOR)
             # Long lists scroll inside their own panel and the "Select" placeholder may be hidden,
             # so wait for any visible option rather than the first one.
             self.wait_visible(options.filter(visible=True).first)
-            enabled = [option for option in options.all() if self._is_selectable(option)]
+            candidates = [(option, option.inner_text()) for option in options.all()]
+            enabled = [(option, text) for option, text in candidates if self._is_selectable(option, text)]
             if not enabled:
                 raise ItemUnavailableError(f"No available option for '{name}'")
-            option = pick_random(enabled, seed)
-            chosen[name] = SELECTED_SUFFIX_PATTERN.sub("", option.inner_text().strip())
-            self.click(option, expect_navigation=False)
+            texts = [SELECTED_SUFFIX_PATTERN.sub("", text.strip()) for _, text in enabled]
+            choice = choose(name, texts)
+            self.click(enabled[texts.index(choice)][0], expect_navigation=False)
+            chosen[name] = choice
             self._close_listbox(button)
             # Some variant pickers trigger a full page refresh after a choice.
             self.page.wait_for_load_state("domcontentloaded")
         return chosen
+
+    def _variant_name(self, button: Locator, index: int) -> str:
+        """Return the picker's label (e.g. 'Size'), or 'variant_<index>' if it has none."""
+        label = button.locator(self.VARIANT_LABEL_SELECTOR)
+        if label.count() == 0:
+            return f"variant_{index}"
+        return label.first.inner_text().strip(self.VARIANT_LABEL_TRIM_CHARS)
 
     def _close_listbox(self, button: Locator) -> None:
         """Close the dropdown if it stayed open (eBay keeps it open when the already-selected value is chosen)."""
@@ -147,8 +167,7 @@ class ProductPage(BasePage):
         button.and_(self.page.locator(self.COLLAPSED_SELECTOR)).wait_for(state="visible")
 
     @staticmethod
-    def _is_selectable(option: Locator) -> bool:
-        """Return True for an enabled, in-stock, non-placeholder listbox option."""
-        text = option.inner_text()
+    def _is_selectable(option: Locator, text: str) -> bool:
+        """Return True for an enabled, in-stock, non-placeholder listbox option (``text`` = its inner text)."""
         disabled = option.get_attribute("aria-disabled") == "true" or "disabled" in (option.get_attribute("class") or "")
         return not disabled and not PLACEHOLDER_OPTION_PATTERN.match(text) and not UNAVAILABLE_OPTION_PATTERN.search(text)

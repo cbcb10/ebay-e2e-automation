@@ -20,7 +20,8 @@ defaults:
     navigation_ms: 30000       # page.goto / load states
     interstitial_ms: 15000     # max wait for eBay's self-redirecting "Checking your browser" page
   auth_mode: "guest"           # guest | login
-  random_seed: 42              # variant selection reproducibility
+  random_seed: null            # variant choice: null = a new random seed per test (logged + attached to Allure);
+                               # set a number (or EBAY_RANDOM_SEED) to replay the same choices
   viewport:
     width: 1440
     height: 900
