@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# IDE
+.idea/
+.vscode/
+
+# Secrets / session state
+.env
+.auth/
+storage_state*.json
+
+# Run artifacts
+allure-results/
+allure-report/
+logs/
+traces/
+reports/*
+!reports/.gitkeep
+!reports/sample/

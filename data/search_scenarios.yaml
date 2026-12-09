@@ -1,0 +1,29 @@
+# =============================================================================
+# search_scenarios.yaml - WHAT the tests check.
+#
+# Responsible for: data-driven inputs of the E2E scenario.
+# Must NOT contain: runtime settings (-> config/) or code.
+# Used by: utils/data_loader.py -> tests/test_ebay_cart.py (pytest parametrize).
+#
+# Fields:
+#   id         unique scenario name (used as the pytest test id)
+#   query      search text
+#   max_price  max price per item, in the currency displayed by eBay
+#   limit      max number of item URLs to collect
+# =============================================================================
+
+scenarios:
+  - id: shoes_under_220
+    query: "shoes"
+    max_price: 220
+    limit: 5
+
+  - id: usb_cable_under_15
+    query: "usb c cable"
+    max_price: 15
+    limit: 3
+
+  - id: tshirt_under_30
+    query: "cotton t-shirt"
+    max_price: 30
+    limit: 4

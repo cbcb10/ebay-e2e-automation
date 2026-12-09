@@ -1,0 +1,34 @@
+# =============================================================================
+# config.yaml - HOW the tests run (not WHAT they test).
+#
+# Responsible for: default runtime settings + named profiles.
+# Must NOT contain: test data (queries/prices -> data/), credentials (-> env vars).
+# Used by: config/settings.py (load_settings).
+#
+# Precedence (low -> high): defaults -> selected profile (TEST_PROFILE) -> env vars.
+# =============================================================================
+
+defaults:
+  base_url: "https://www.ebay.com"
+  browser: "chromium"          # chromium | firefox | webkit
+  headless: true
+  slow_mo_ms: 0
+  timeouts:
+    default_ms: 15000          # element actions / expect()
+    navigation_ms: 30000       # page.goto / load states
+  auth_mode: "guest"           # guest | login
+  random_seed: 42              # variant selection reproducibility
+  viewport:
+    width: 1440
+    height: 900
+  locale: "en-US"
+  screenshots_dir: "reports/screenshots"
+  traces_dir: "reports/traces"
+  logs_dir: "logs"
+
+profiles:
+  local:
+    headless: false
+    slow_mo_ms: 100
+  ci:
+    headless: true
