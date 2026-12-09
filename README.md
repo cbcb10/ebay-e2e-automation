@@ -87,6 +87,9 @@ In Allure, every flow method is a step. Each item has its own sub-step with a sc
 screenshot plus a `cart_total_check` attachment (checked value, shipping-inclusive subtotal, threshold). Failed
 tests also get the Playwright trace, a screenshot and the URL of every tab the test opened.
 
+Privacy: every screenshot (per item, cart, block page, failure) masks eBay's delivery-location elements (the header
+"ship to" country + postal code and the item page's "Delivery ... to <postal code>" row) with Playwright's `mask` option.
+
 ## Test results (live eBay run, 2026-12-09)
 
 Environment: Windows 11, Python 3.12.10, Playwright 1.65.3, `attach` profile (Chrome 158), guest mode, Israeli IP

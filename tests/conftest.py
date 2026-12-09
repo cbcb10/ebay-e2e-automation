@@ -13,7 +13,8 @@ Must NOT:
     Contain locators, business logic, or test assertions.
 
 Uses layers:
-    config (load_settings); flows (AuthFlow, SearchFlow, CartFlow); utils (logger).
+    config (load_settings); flows (AuthFlow, SearchFlow, CartFlow); utils (logger, screenshot masks);
+    pages.base_page (PRIVATE_INFO_SELECTORS, the elements masked in failure screenshots).
 """
 from __future__ import annotations
 
@@ -28,7 +29,9 @@ from config.settings import Settings, load_settings
 from flows.auth_flow import AuthFlow
 from flows.cart_flow import CartFlow
 from flows.search_flow import SearchFlow
+from pages.base_page import PRIVATE_INFO_SELECTORS
 from utils.logger import configure_logging, get_logger
+from utils.screenshot import mask_locators
 
 PHASE_REPORTS_KEY: pytest.StashKey[dict[str, pytest.TestReport]] = pytest.StashKey()
 UNSAFE_CHARS_PATTERN: re.Pattern[str] = re.compile(r"[^A-Za-z0-9_-]+")
@@ -166,5 +169,5 @@ def _attach_failure_artifacts(
         if open_page.is_closed():
             continue
         allure.attach(open_page.url, name=f"failure_url_tab_{index}", attachment_type=allure.attachment_type.URI_LIST)
-        allure.attach(open_page.screenshot(full_page=False), name=f"failure_screenshot_tab_{index}",
-                      attachment_type=allure.attachment_type.PNG)
+        screenshot = open_page.screenshot(full_page=False, mask=mask_locators(open_page, PRIVATE_INFO_SELECTORS))
+        allure.attach(screenshot, name=f"failure_screenshot_tab_{index}", attachment_type=allure.attachment_type.PNG)

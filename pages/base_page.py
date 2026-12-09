@@ -31,6 +31,9 @@ SHORT_WAIT_MS: int = 3000
 # Visible-text XPaths must skip <script>/<style>: eBay embeds page state as JSON that contains
 # phrases like "Out of stock" or "You don't have any items in your cart".
 VISIBLE_ELEMENT_XPATH: str = "//*[not(self::script or self::style)]"
+# Elements that show the buyer's delivery location (country + postal code). They are covered in every
+# screenshot: the header "ship to" button, and the item page's "Delivery: ... to <postal code>" row.
+PRIVATE_INFO_SELECTORS: tuple[str, ...] = (".gh-ship-to", ".ux-labels-values--deliverto")
 
 
 class BasePage:
@@ -90,8 +93,10 @@ class BasePage:
             return False
 
     def screenshot(self, name: str) -> Path:
-        """Take a screenshot of the current page via utils.screenshot."""
-        return take_screenshot(self.page, name, directory=self.settings.screenshots_dir)
+        """Take a screenshot of the current page via utils.screenshot, with the delivery location masked."""
+        return take_screenshot(
+            self.page, name, directory=self.settings.screenshots_dir, mask_selectors=PRIVATE_INFO_SELECTORS
+        )
 
     def check_captcha(self) -> None:
         """Raise CaptchaDetectedError if the current page is a captcha / bot-protection page.
