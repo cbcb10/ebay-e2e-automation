@@ -24,6 +24,8 @@ from flows.auth_flow import AuthFlow
 from flows.cart_flow import CartFlow
 from flows.search_flow import SearchFlow
 
+PHASE_REPORTS_KEY: pytest.StashKey[dict[str, pytest.TestReport]] = pytest.StashKey()
+
 
 @pytest.fixture(scope="session")
 def settings() -> Settings:
@@ -73,7 +75,11 @@ def cart_flow(page: Page, settings: Settings) -> CartFlow:
     raise NotImplementedError
 
 
-@pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) -> Generator[None, None, None]:
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(
+    item: pytest.Item, call: pytest.CallInfo[None]
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     """Store each phase's report on the test item so fixtures can detect failures."""
-    raise NotImplementedError
+    report = yield
+    item.stash.setdefault(PHASE_REPORTS_KEY, {})[report.when] = report
+    return report
