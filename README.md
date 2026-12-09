@@ -124,9 +124,16 @@ USB item was reported as skipped although it was actually added (the cart showed
 `usb_cable_under_15` with the fix passed with 3/3 items added (items subtotal ILS 30.72 <= 45).
 
 The sample report predates the stricter final check (currency compared as `Money`, threshold based on items actually
-added, exact cart line count, failure when nothing was added). After that change: unit tests 27 passed, and
-`usb_cable_under_15` passed live (3/3 added, 3 lines in the cart, items subtotal ILS 24.23 <= 15 x 3 = 45 ILS).
-The full E2E suite was not re-run after this change.
+added, exact cart line count, failure when nothing was added). After that change:
+
+- Unit tests: 27 passed.
+- `usb_cable_under_15` live: passed (3/3 added, 3 lines in the cart, items subtotal ILS 24.23 <= 15 x 3 = 45 ILS).
+- Full suite in attach mode (2026-12-09 17:49): **3 failed, 27 passed**. All three E2E failures were eBay's bot
+  protection, not the cart check. In `shoes_under_220`, 3 items had been added when the 5th item page returned the 403
+  "Error Page"; the next two scenarios got the 403 on their search page. The run stopped with
+  `CaptchaDetectedError`, a screenshot and a trace, as designed, and was not retried (live runs are kept light).
+  The sample report above is therefore still the pre-change 25/25 run. A full passing run with the current code is
+  still to be done, after a pause or with a fresh Chrome test profile.
 
 ## Bot protection & the `attach` profile
 
@@ -167,7 +174,8 @@ the cart until the next run. When the run ends, Playwright disconnects and the C
   Playwright-launched Chromium and Chrome (headless and headed, fresh or persistent profile) got eBay's 403
   "Error Page" on the search results page, while a normal browser worked. Captchas and bot checks are
   **detected and reported, never solved**. The only workarounds are the documented ones: a bounded wait for eBay's
-  self-redirecting interstitial, headed mode, and the `attach` profile above.
+  self-redirecting interstitial, headed mode, and the `attach` profile above. The `attach` profile is not immune
+  either: after several live runs on the same day, eBay also blocked the attached session partway through a run.
 - **Guest mode by default:** eBay supports a guest cart. Login mode (`EBAY_AUTH_MODE=login` +
   `EBAY_USERNAME`/`EBAY_PASSWORD` env vars) is a stub. It is expected to hit captcha / 2FA and is skipped when
   credentials are missing.
@@ -194,6 +202,9 @@ the cart until the next run. When the run ends, Playwright disconnects and the C
   total <= threshold), not exact items.
 
 ## Architecture
+
+A detailed walkthrough of every file, class and function, plus the execution flow and test evidence, is in
+[`TECHNICAL_GUIDE.md`](TECHNICAL_GUIDE.md).
 
 ```
 ebay-e2e-automation/
