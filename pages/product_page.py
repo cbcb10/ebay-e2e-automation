@@ -140,7 +140,8 @@ class ProductPage(BasePage):
             # Long lists scroll inside their own panel and the "Select" placeholder may be hidden,
             # so wait for any visible option rather than the first one.
             self.wait_visible(options.filter(visible=True).first)
-            candidates = [(option, option.inner_text()) for option in options.all()]
+            # Only visible options can be clicked: eBay keeps hidden option nodes in some listboxes.
+            candidates = [(option, option.inner_text()) for option in options.filter(visible=True).all()]
             enabled = [(option, text) for option, text in candidates if self._is_selectable(option, text)]
             if not enabled:
                 raise ItemUnavailableError(f"No available option for '{name}'")

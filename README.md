@@ -66,8 +66,11 @@ cp .env.example .env               # optional: profile / overrides / credentials
 Windows (PowerShell):
 
 ```powershell
-# Fast offline unit tests (price parser, Money, settings, search rule)
+# Fast offline unit tests (price parser, Money, settings, search rule, paging, cart check)
 .venv\Scripts\python.exe -m pytest -m unit
+
+# Offline component test: ProductPage variant selection in headless Chromium on a local mock page (no network)
+.venv\Scripts\python.exe -m pytest -m component
 
 # Full suite with the default profile 'local' (Playwright launches a headed Chromium)
 .venv\Scripts\python.exe -m pytest
@@ -89,6 +92,7 @@ Linux / macOS (bash/zsh):
 
 ```bash
 .venv/bin/python -m pytest -m unit                      # fast offline unit tests
+.venv/bin/python -m pytest -m component                 # offline component test (headless Chromium, local HTML)
 .venv/bin/python -m pytest                              # full suite, profile 'local' (headed)
 TEST_PROFILE=ci .venv/bin/python -m pytest              # headless (CI-style)
 .venv/bin/python -m pytest -k shoes_under_220           # one scenario only
@@ -281,7 +285,8 @@ ebay-e2e-automation/
 ├── utils/         # generic helpers: price_parser, logger, screenshot, random_selector, data_loader, models
 ├── pages/         # Page Objects: base_page, home, login, search_results, product, cart
 ├── flows/         # business logic: auth_flow, search_flow, cart_flow
-├── tests/         # fixtures + scenarios: conftest, test_ebay_cart; unit: test_price_parser, test_settings, test_search_rules
+├── tests/         # conftest, test_ebay_cart (e2e); unit: test_price_parser, test_settings, test_search_rules,
+│                  #   test_search_paging, test_cart_check; component: test_product_variants
 └── reports/       # junit.xml + sample Allure report
 ```
 
@@ -292,7 +297,7 @@ ebay-e2e-automation/
 | utils | Generic helpers with no eBay knowledge; shared models & exceptions | `price_parser.py`, `logger.py`, `screenshot.py`, `random_selector.py`, `data_loader.py`, `models.py` | nothing (external libs only) |
 | pages | One class per eBay page: locators + single actions. No business logic, no asserts | `base_page.py`, `home_page.py`, `login_page.py`, `search_results_page.py`, `product_page.py`, `cart_page.py` | utils, config.Settings |
 | flows | The assignment's business functions; decide *what* to do, use pages to do it. No locators | `auth_flow.py`, `search_flow.py`, `cart_flow.py` | pages, utils, config.Settings |
-| tests | Fixtures, parametrization, calls to flows. No locators, no logic | `conftest.py`, `test_ebay_cart.py`, `test_price_parser.py`, `test_settings.py`, `test_search_rules.py` | flows, config, utils.data_loader |
+| tests | Fixtures, parametrization, calls to flows. No locators, no logic | `conftest.py`, `test_ebay_cart.py`, unit tests (`test_price_parser.py`, `test_settings.py`, `test_search_rules.py`, `test_search_paging.py`, `test_cart_check.py`), component test `test_product_variants.py` | flows, config, utils; pages only in conftest (failure screenshots) and the component test |
 
 ### One-way dependency rule
 
