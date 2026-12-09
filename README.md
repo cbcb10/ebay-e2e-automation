@@ -98,14 +98,30 @@ Environment: Windows 11, Python 3.12.10, Playwright 1.65.3, `attach` profile (Ch
 **Default `launch()` profiles:** blocked by eBay bot protection on this network (403 "Error Page" on the search page,
 see "Bot protection" below). The run fails fast with `CaptchaDetectedError`, as designed.
 
-**`attach` profile, full suite (sample report in `reports/sample/`): 25 / 25 passed.**
+**`attach` profile, sample report in `reports/sample/`: 30 / 30 passed** (current code, including the strict cart
+check, the currency check and the screenshot masking).
 
-| Scenario | URLs found | Added to cart | Items subtotal | Threshold | Result |
+**The runs were made separately, then combined into one report.** eBay's bot protection is rate-based. A full suite
+run (3 searches and about 12 item pages within a few minutes) got the attached session blocked with the 403 "Error
+Page" partway through, every time it was tried on 2026-12-09, even with a fresh Chrome profile. So the suite was run in
+four pytest invocations into one shared Allure results folder, with pauses between the live scenarios:
+
+| Run (2026-12-09) | Tests | Added to cart / cart lines | Items subtotal | Threshold | Result |
 |---|---|---|---|---|---|
-| shoes_under_220 | 5/5 | 5 | ILS 426.27 | 220 x 5 = 1100 | passed |
-| usb_cable_under_15 | 3/3 | 2 (1 skipped, see below) | ILS 24.51 | 15 x 3 = 45 | passed |
-| tshirt_under_30 | 4/4 | 4 | ILS 90.04 | 30 x 4 = 120 | passed |
-| unit tests (price parser, Money) | | | | | 22 passed |
+| 18:26, unit tests | 27 (price parser, Money, settings, search rule) | | | | 27 passed |
+| 18:26, `usb_cable_under_15` | 1 | 3 / 3 | ILS 27.50 | 15 x 3 = 45 ILS | passed (82 s) |
+| 18:42, `tshirt_under_30` | 1 | 4 / 4 | ILS 95.90 | 30 x 4 = 120 ILS | passed (117 s) |
+| 19:12, `shoes_under_220` | 1 | 5 / 5 (two with random variants) | ILS 400.21 | 220 x 5 = 1100 ILS | passed (298 s) |
+
+- `reports/sample/index.html`: single-file Allure report generated from the combined results. Its total duration
+  (about 52 min) is the wall-clock span from the first to the last run, pauses included.
+- `reports/sample/junit.xml`: the four JUnit files merged, one `<testsuite>` per run with its own timestamp.
+- `reports/sample/run.log`: the log lines of the three live runs.
+- **Attempts that were blocked are not in the report.** A shoes attempt at 18:46 (started about 2 minutes after the
+  t-shirt run) and a USB attempt at 18:15 were stopped by the 403 page and not retried right away. Their results were
+  removed from the shared folder before the passing run of the same scenario.
+
+The previous sample (25/25, before the strict check) is in git history (commit `66244fe`).
 
 What the live runs uncovered and fixed (see git history):
 
@@ -121,22 +137,9 @@ What the live runs uncovered and fixed (see git history):
   result.
 - **Variant dropdowns:** a dropdown stays open when the already-selected value is chosen (it is closed explicitly),
   and long lists hide the placeholder (the code waits for any visible option).
-
-Known remaining point: the "add to cart" fix above was made after the full-suite sample run. In that sample run, one
-USB item was reported as skipped although it was actually added (the cart showed 3 items). A follow-up run of
-`usb_cable_under_15` with the fix passed with 3/3 items added (items subtotal ILS 30.72 <= 45).
-
-The sample report predates the stricter final check (currency compared as `Money`, threshold based on items actually
-added, exact cart line count, failure when nothing was added). After that change:
-
-- Unit tests: 27 passed.
-- `usb_cable_under_15` live: passed (3/3 added, 3 lines in the cart, items subtotal ILS 24.23 <= 15 x 3 = 45 ILS).
-- Full suite in attach mode (2026-12-09 17:49): **3 failed, 27 passed**. All three E2E failures were eBay's bot
-  protection, not the cart check. In `shoes_under_220`, 3 items had been added when the 5th item page returned the 403
-  "Error Page"; the next two scenarios got the 403 on their search page. The run stopped with
-  `CaptchaDetectedError`, a screenshot and a trace, as designed, and was not retried (live runs are kept light).
-  The sample report above is therefore still the pre-change 25/25 run. A full passing run with the current code is
-  still to be done, after a pause or with a fresh Chrome test profile.
+- **An item was logged as skipped although it was in the cart** (the "Add to cart" click timed out on background
+  navigations). Fixed with `no_wait_after` on that click; the strict check (cart lines == items added) now catches
+  such a mismatch.
 
 ## Bot protection & the `attach` profile
 
@@ -178,7 +181,10 @@ the cart until the next run. When the run ends, Playwright disconnects and the C
   "Error Page" on the search results page, while a normal browser worked. Captchas and bot checks are
   **detected and reported, never solved**. The only workarounds are the documented ones: a bounded wait for eBay's
   self-redirecting interstitial, headed mode, and the `attach` profile above. The `attach` profile is not immune
-  either: after several live runs on the same day, eBay also blocked the attached session partway through a run.
+  either: eBay's protection is rate-based, and a full suite in one go (3 searches, about 12 item pages in a few
+  minutes) got the attached session blocked every time it was tried. Running the scenarios separately with pauses
+  worked (see "Test results"). To build one report from separate runs, pass the same `--alluredir` to each run, then
+  `allure generate <dir> --clean --single-file -o reports/sample`.
 - **Guest mode by default:** eBay supports a guest cart. Login mode (`EBAY_AUTH_MODE=login` +
   `EBAY_USERNAME`/`EBAY_PASSWORD` env vars) is a stub. It is expected to hit captcha / 2FA and is skipped when
   credentials are missing.
