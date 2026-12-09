@@ -102,6 +102,7 @@ class CartFlow:
             self.skipped[url] = reason
             product_page.screenshot(f"item_{index}_skipped")
             log.warning("SKIPPED item %d: %s | %s", index, reason, url)
+            log.debug("Full skip details for %s:\n%s", url, error)
             return False
         finally:
             tab.close()

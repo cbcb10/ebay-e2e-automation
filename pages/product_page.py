@@ -114,7 +114,9 @@ class ProductPage(BasePage):
                 ".btn__label").count() else f"variant_{index}"
             self.click(button, expect_navigation=False)
             options = button.locator(self.LISTBOX_CONTAINER_XPATH).locator(self.LISTBOX_OPTION_SELECTOR)
-            self.wait_visible(options.first)
+            # Long lists scroll inside their own panel and the "Select" placeholder may be hidden,
+            # so wait for any visible option rather than the first one.
+            self.wait_visible(options.filter(visible=True).first)
             enabled = [option for option in options.all() if self._is_selectable(option)]
             if not enabled:
                 raise ItemUnavailableError(f"No available option for '{name}'")
