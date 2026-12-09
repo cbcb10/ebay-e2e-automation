@@ -9,8 +9,11 @@ Python 3.12 · Playwright (sync) · pytest · Allure + JUnit XML · Page Object 
 auth_flow.login_or_guest()                                          # 1. authentication (guest by default)
 urls = search_flow.search_items_by_name_under_price("shoes", 220, 5) # 2. search + price filter + XPath + paging
 cart_flow.add_items_to_cart(urls)                                    # 3. new tab per item, random variants, screenshot + log
-cart_flow.assert_cart_total_not_exceeds(220, len(urls))              # 4. items subtotal <= 220 x count
+cart_flow.assert_cart_total_not_exceeds(220, len(cart_flow.added_urls))  # 4. items subtotal <= 220 x items actually added
 ```
+
+The test fails when the search finds nothing, when no item could be added, when the cart does not hold exactly the
+items the test added, or when a price or the cart total is in another currency than the configured one.
 
 Inputs come from [`data/search_scenarios.yaml`](data/search_scenarios.yaml). Each entry becomes one parametrized
 test (`id`, `query`, `max_price`, `limit`).
@@ -55,9 +58,14 @@ $env:TEST_PROFILE = "attach"; .venv\Scripts\python.exe -m pytest
 ```
 
 Configuration: [`config/config.yaml`](config/config.yaml) holds the defaults and the profiles (`local`, `ci`, `attach`).
-Any value can be overridden with env vars: `EBAY_BASE_URL`, `EBAY_BROWSER`, `EBAY_HEADLESS`, `EBAY_CONNECTION`,
-`EBAY_CDP_URL`, `EBAY_DEFAULT_TIMEOUT_MS`, `EBAY_NAVIGATION_TIMEOUT_MS`, `EBAY_INTERSTITIAL_MS`, `EBAY_AUTH_MODE`,
-`EBAY_RANDOM_SEED`, `EBAY_LOCALE`. Credentials come only from `EBAY_USERNAME` / `EBAY_PASSWORD`.
+These values can be overridden with env vars: `EBAY_BASE_URL`, `EBAY_BROWSER`, `EBAY_HEADLESS`, `EBAY_SLOW_MO_MS`,
+`EBAY_CONNECTION`, `EBAY_CDP_URL`, `EBAY_DEFAULT_TIMEOUT_MS`, `EBAY_NAVIGATION_TIMEOUT_MS`, `EBAY_INTERSTITIAL_MS`,
+`EBAY_AUTH_MODE`, `EBAY_RANDOM_SEED`, `EBAY_LOCALE`, `EBAY_CURRENCY`. Credentials come only from `EBAY_USERNAME` /
+`EBAY_PASSWORD`.
+
+`currency` (default `ILS`) is the currency of the `max_price` values. eBay chooses the displayed currency from your
+location. If it shows USD, run with `$env:EBAY_CURRENCY = "USD"` (and budgets that make sense in USD); otherwise the
+run stops with `CurrencyMismatchError`.
 
 ## Reports
 
@@ -115,6 +123,11 @@ Known remaining point: the "add to cart" fix above was made after the full-suite
 USB item was reported as skipped although it was actually added (the cart showed 3 items). A follow-up run of
 `usb_cable_under_15` with the fix passed with 3/3 items added (items subtotal ILS 30.72 <= 45).
 
+The sample report predates the stricter final check (currency compared as `Money`, threshold based on items actually
+added, exact cart line count, failure when nothing was added). After that change: unit tests 27 passed, and
+`usb_cable_under_15` passed live (3/3 added, 3 lines in the cart, items subtotal ILS 24.23 <= 15 x 3 = 45 ILS).
+The full E2E suite was not re-run after this change.
+
 ## Bot protection & the `attach` profile
 
 **Default:** the tests start the browser with a standard Playwright `launch()` (profiles `local` = headed, `ci` = headless).
@@ -142,8 +155,10 @@ $env:TEST_PROFILE = "attach"
 .venv\Scripts\python.exe -m pytest tests/test_ebay_cart.py -v
 ```
 
-Each test still gets its own fresh browser context inside that Chrome (clean cart). When the run ends,
-Playwright disconnects and the Chrome window stays open. To go back to the default launch mode:
+All tests share that Chrome profile's own browser context: a new context would be an empty, incognito-like session
+without the profile's cookies, and eBay blocks it. Because the cart belongs to that profile, every test first empties
+it (precondition step), and only the tabs a test opened are closed afterwards. Items added by the last test stay in
+the cart until the next run. When the run ends, Playwright disconnects and the Chrome window stays open. To go back to the default launch mode:
 `Remove-Item Env:TEST_PROFILE`.
 
 ## Assumptions & limitations
@@ -156,8 +171,9 @@ Playwright disconnects and the Chrome window stays open. To go back to the defau
 - **Guest mode by default:** eBay supports a guest cart. Login mode (`EBAY_AUTH_MODE=login` +
   `EBAY_USERNAME`/`EBAY_PASSWORD` env vars) is a stub. It is expected to hit captcha / 2FA and is skipped when
   credentials are missing.
-- **Currency:** `max_price` is compared in the currency eBay displays (USD or ILS depending on location).
-  There is no FX conversion. Comparing different currencies raises an error instead of giving a wrong answer.
+- **Currency:** `max_price` is in the configured `currency` (default ILS, `EBAY_CURRENCY` to change it). There is
+  no FX conversion. Result prices and the cart total are compared as `Money`, so a price in another currency raises
+  `CurrencyMismatchError` instead of being compared by its bare number.
 - **Price ranges** ("$10.00 to $20.00") are judged by their **upper bound**, so any random variant stays within budget.
 - **Quantity stays 1.** A random quantity would make `total <= budget x count` meaningless.
 - **Cart total:** the check uses the cart's **items subtotal**, the "Items (n)" row of eBay's order summary
@@ -165,13 +181,14 @@ Playwright disconnects and the Chrome window stays open. To go back to the defau
   It isn't asserted, but it is logged and attached to the Allure report next to the checked value. Example from a
   real run: Items ILS 14.79 + Shipping ILS 67.94 = Subtotal ILS 82.73.
 - **Unavailable items** (ended, out of stock, no "Add to cart", auction-only, rejected variant) are skipped and
-  logged with a screenshot. The cart assertion still uses `len(urls)`, as in the assignment.
+  logged with a screenshot. They are not counted: the threshold is `max_price x items actually added`, the cart must
+  hold exactly those items, and the test fails if no item could be added.
 - **Relevance:** results after eBay's "Results matching fewer words" divider and the "Shop on eBay" placeholder
   card are ignored. eBay deliberately obfuscates the "Sponsored" label: every card has the same hidden reversed text,
   and the visible label is drawn from an obfuscated SVG. This is not decoded, so sponsored listings that match the
   query and price are treated as normal results.
 - **Shared cart in `attach` mode:** the cart belongs to the attached Chrome profile, so the cart fixture empties it
-  before each test. Don't use that test profile for anything else.
+  before each test (items from the last test stay until the next run). Don't use that test profile for anything else.
 - **Speed:** eBay item pages are heavy. A 5-item scenario takes about 3–5 minutes in attach mode.
 - **Live site:** results change all the time, so the E2E test checks invariants (count <= limit, prices <= max,
   total <= threshold), not exact items.

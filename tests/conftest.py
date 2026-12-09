@@ -3,7 +3,9 @@
 Responsible for:
     Test setup/teardown only: loading Settings, starting the browser (the
     ONLY place that knows about ``launch()`` vs. ``connect_over_cdp()``),
-    creating a fresh context per test (clean cart), Playwright tracing,
+    giving each test its browser context (launch: a fresh context, so a
+    clean cart; cdp: the attached Chrome's own profile context, shared by
+    all tests, with the cart emptied before each test), Playwright tracing,
     building the flow objects, and on failure attaching the trace, a
     screenshot and the current URL to Allure.
 
