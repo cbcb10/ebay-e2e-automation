@@ -136,7 +136,7 @@ Allure's "host" label and the JUnit `hostname` attribute contain the machine nam
 sample only (the test code does not change it). Playwright traces (failed tests only) are **not** masked: they store page
 snapshots, including the delivery postal code, so don't publish a report of a failed run without removing them.
 
-## Test results (live eBay, separate runs on 2026-12-09)
+## Test results (live eBay, separate runs on 2026-12-09 and 2026-12-10)
 
 Environment: Windows 11, Python 3.12.10, Playwright 1.65.3, `attach` profile (Chrome 158), guest mode, Israeli IP
 (prices shown in ILS).
@@ -144,30 +144,33 @@ Environment: Windows 11, Python 3.12.10, Playwright 1.65.3, `attach` profile (Ch
 **Default `launch()` profiles:** blocked by eBay bot protection on this network (403 "Error Page" on the search page,
 see "Bot protection" below). The run fails fast with `CaptchaDetectedError`, as designed.
 
-**`attach` profile, sample report in `reports/sample/`: 30 / 30 passed** (current code, including the strict cart
-check, the currency check and the screenshot masking).
+**`attach` profile, sample report in `reports/sample/`: 42 / 42 passed** (current code, including the strict cart
+check, the currency check, the visible-option variant choice and the screenshot masking).
 
 **The runs were made separately, then combined into one report.** eBay's bot protection is rate-based. A full suite
 run (3 searches and about 12 item pages within a few minutes) got the attached session blocked with the 403 "Error
 Page" partway through, every time it was tried on 2026-12-09, even with a fresh Chrome profile. So the suite was run in
 four pytest invocations into one shared Allure results folder, with pauses between the live scenarios:
 
-| Run (2026-12-09) | Tests | Added to cart / cart lines | Items subtotal | Threshold | Result |
+| Run | Tests | Added to cart / cart lines | Items subtotal | Threshold | Result |
 |---|---|---|---|---|---|
-| 18:26, unit tests | 27 (price parser, Money, settings, search rule) | | | | 27 passed |
-| 18:26, `usb_cable_under_15` | 1 | 3 / 3 | ILS 27.50 | 15 x 3 = 45 ILS | passed (82 s) |
-| 18:42, `tshirt_under_30` | 1 | 4 / 4 | ILS 95.90 | 30 x 4 = 120 ILS | passed (117 s) |
-| 19:12, `shoes_under_220` | 1 | 5 / 5 (two with random variants) | ILS 400.21 | 220 x 5 = 1100 ILS | passed (298 s) |
+| 12-09 22:49, offline tests (`-m "unit or component"`) | 39 (38 unit + 1 component) | | | | 39 passed |
+| 12-09 22:51, `usb_cable_under_15` | 1 | 3 / 3 (one with a random variant) | ILS 27.81 | 15 x 3 = 45 ILS | passed (180 s) |
+| 12-10 00:20, `tshirt_under_30` | 1 | 4 / 4 | ILS 100.25 | 30 x 4 = 120 ILS | passed (136 s) |
+| 12-10 08:44, `shoes_under_220` | 1 | 5 / 5 (two with random variants) | ILS 501.24 | 220 x 5 = 1100 ILS | passed (147 s) |
 
 - `reports/sample/index.html`: single-file Allure report generated from the combined results. Its total duration
-  (about 52 min) is the wall-clock span from the first to the last run, pauses included.
+  (about 10 hours) is the wall-clock span from the first to the last run, pauses included.
 - `reports/sample/junit.xml`: the four JUnit files merged, one `<testsuite>` per run with its own timestamp.
-- `reports/sample/run.log`: the log lines of the three live runs.
-- **Attempts that were blocked are not in the report.** A shoes attempt at 18:46 (started about 2 minutes after the
-  t-shirt run) and a USB attempt at 18:15 were stopped by the 403 page and not retried right away. Their results were
-  removed from the shared folder before the passing run of the same scenario.
+- `reports/sample/run.log`: the log lines of the three live runs. Each run logs its variant seed, so its variant
+  choices can be replayed with `EBAY_RANDOM_SEED`.
+- **Attempts that were blocked are not in the report.** Two `tshirt_under_30` attempts on 2026-12-09 were stopped by
+  the 403 page and not retried right away: at 23:01 (blocked on the fourth item page, about 6 minutes after the USB
+  run) and at 23:18 (blocked on the search results page). Their results were removed from the shared folder before
+  the passing run.
 
-This report replaced an earlier sample (25/25, a single full run made before the strict cart check was added).
+This report replaced an earlier sample (30/30, separate runs on 2026-12-09 18:26–19:17, before the paging, duplicate-URL
+and visible-option fixes), which itself replaced a 25/25 single full run made before the strict cart check was added.
 
 What the live runs uncovered and fixed during development:
 
