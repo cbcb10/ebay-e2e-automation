@@ -37,7 +37,7 @@ test (`id`, `query`, `max_price`, `limit`).
 Windows (PowerShell):
 
 ```powershell
-git clone <repo-url> ebay-e2e-automation
+git clone https://github.com/cbcb10/ebay-e2e-automation ebay-e2e-automation
 cd ebay-e2e-automation
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -48,7 +48,7 @@ Copy-Item .env.example .env        # optional: profile / overrides / credentials
 Linux / macOS (bash/zsh):
 
 ```bash
-git clone <repo-url> ebay-e2e-automation
+git clone https://github.com/cbcb10/ebay-e2e-automation ebay-e2e-automation
 cd ebay-e2e-automation
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
