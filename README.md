@@ -136,7 +136,7 @@ Allure's "host" label and the JUnit `hostname` attribute contain the machine nam
 sample only (the test code does not change it). Playwright traces (failed tests only) are **not** masked: they store page
 snapshots, including the delivery postal code, so don't publish a report of a failed run without removing them.
 
-## Test results (live eBay, separate runs on 2026-12-09 and 2026-12-10)
+## Test results (live eBay, separate runs on 2026-12-13)
 
 Environment: Windows 11, Python 3.12.10, Playwright 1.65.3, `attach` profile (Chrome 158), guest mode, Israeli IP
 (prices shown in ILS).
@@ -144,8 +144,9 @@ Environment: Windows 11, Python 3.12.10, Playwright 1.65.3, `attach` profile (Ch
 **Default `launch()` profiles:** blocked by eBay bot protection on this network (403 "Error Page" on the search page,
 see "Bot protection" below). The run fails fast with `CaptchaDetectedError`, as designed.
 
-**`attach` profile, sample report in `reports/sample/`: 42 / 42 passed** (current code, including the strict cart
-check, the currency check, the visible-option variant choice and the screenshot masking).
+**`attach` profile, sample report in `reports/sample/`: 58 / 58 passed** (current code, including the strict cart
+check, the currency check, the visible-option variant choice, the screenshot masking and the paging loop guard /
+optional page cap).
 
 **The runs were made separately, then combined into one report.** eBay's bot protection is rate-based. A full suite
 run (3 searches and about 12 item pages within a few minutes) got the attached session blocked with the 403 "Error
@@ -154,23 +155,28 @@ four pytest invocations into one shared Allure results folder, with pauses betwe
 
 | Run | Tests | Added to cart / cart lines | Items subtotal | Threshold | Result |
 |---|---|---|---|---|---|
-| 12-09 22:49, offline tests (`-m "unit or component"`) | 39 (38 unit + 1 component) | | | | 39 passed |
-| 12-09 22:51, `usb_cable_under_15` | 1 | 3 / 3 (one with a random variant) | ILS 27.81 | 15 x 3 = 45 ILS | passed (180 s) |
-| 12-10 00:20, `tshirt_under_30` | 1 | 4 / 4 | ILS 100.25 | 30 x 4 = 120 ILS | passed (136 s) |
-| 12-10 08:44, `shoes_under_220` | 1 | 5 / 5 (two with random variants) | ILS 501.24 | 220 x 5 = 1100 ILS | passed (147 s) |
+| 02:12, offline tests (`-m "unit or component"`) | 55 (54 unit + 1 component) | | | | 55 passed |
+| 02:12, `usb_cable_under_15` | 1 | 3 of 3 / 3 (one with a random variant) | ILS 23.39 | 15 x 3 = 45 ILS | passed (137 s) |
+| 02:37, `tshirt_under_30` | 1 | 3 of 4 / 3 (item 2 skipped: listing ended / no "Add to cart") | ILS 51.18 | 30 x 3 = 90 ILS | passed (185 s) |
+| 04:02, `shoes_under_220` | 1 | 4 of 5 / 4 (two with random variants; item 4 skipped: add to cart timed out) | ILS 424.33 | 220 x 4 = 880 ILS | passed (344 s) |
+
+**Paging was not exercised live.** In all three scenarios the first results page (60 cards) already held `limit`
+items within budget, so each search stopped on page 1 with "limit reached" and logged no paging warnings. The paging
+rules (moving to the next page, going through every page until "Next" ends, the repeated-page and repeated-items loop
+guard, `max_search_pages`) are covered by the offline unit tests in `tests/test_search_paging.py`.
 
 - `reports/sample/index.html`: single-file Allure report generated from the combined results. Its total duration
-  (about 10 hours) is the wall-clock span from the first to the last run, pauses included.
+  (about 2 hours) is the wall-clock span from the first to the last run, pauses included.
 - `reports/sample/junit.xml`: the four JUnit files merged, one `<testsuite>` per run with its own timestamp.
 - `reports/sample/run.log`: the log lines of the three live runs. Each run logs its variant seed, so its variant
   choices can be replayed with `EBAY_RANDOM_SEED`.
-- **Attempts that were blocked are not in the report.** Two `tshirt_under_30` attempts on 2026-12-09 were stopped by
-  the 403 page and not retried right away: at 23:01 (blocked on the fourth item page, about 6 minutes after the USB
-  run) and at 23:18 (blocked on the search results page). Their results were removed from the shared folder before
-  the passing run.
+- **Attempts that were blocked are not in the report.** A `shoes_under_220` attempt at 02:54 (about 15 minutes after
+  the t-shirt run) was stopped by the 403 page on the fourth item page and not retried right away. Its results,
+  JUnit file and trace were removed from the shared folder; the passing run came about an hour later.
 
-This report replaced an earlier sample (30/30, separate runs on 2026-12-09 18:26–19:17, before the paging, duplicate-URL
-and visible-option fixes), which itself replaced a 25/25 single full run made before the strict cart check was added.
+This report replaced an earlier sample (42/42, separate runs on 2026-12-09/10, before the paging loop guard and the
+configurable page cap). Before that: a 30/30 sample (before the paging, duplicate-URL and visible-option fixes) and a
+25/25 single full run made before the strict cart check was added.
 
 What the live runs uncovered and fixed during development:
 

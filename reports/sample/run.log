@@ -1,0 +1,60 @@
+2026-12-13 02:12:35,343 | INFO    | ebay.conftest | Loaded Settings(profile='attach', base_url='https://www.ebay.com', browser='chromium', connection='cdp', headless=False, auth_mode='guest', currency='ILS', max_search_pages=None, username=None, password=None)
+2026-12-13 02:12:35,345 | INFO    | ebay.conftest | Attaching to running Chrome via CDP at http://localhost:9222
+2026-12-13 02:12:51,326 | INFO    | ebay.CartFlow | Removed 3 leftover item(s) from the cart
+2026-12-13 02:12:51,331 | INFO    | ebay.AuthFlow | Auth mode: guest (no sign-in, guest cart)
+2026-12-13 02:13:15,138 | INFO    | ebay.SearchResultsPage | Applying price filter via UI: min=None max=15.0
+2026-12-13 02:13:23,148 | INFO    | ebay.SearchResultsPage | Found 60 valid result cards (of 60) on https://www.ebay.com/sch/i.html?_nkw=usb%20c%20cable&_sacat=0&_from=R40&rt=nc&_udhi=15
+2026-12-13 02:13:23,150 | INFO    | ebay.SearchFlow | Collected #1: 3.58 ILS | 1M USB Type C Charging Cable Phone Charger Cable for Android | https://www.ebay.com/itm/317727161471
+2026-12-13 02:13:23,150 | INFO    | ebay.SearchFlow | Collected #2: 9.92 ILS | New 3.3FT 60W USB C to USB C Cable Type C Nylon Braided &Fas | https://www.ebay.com/itm/336788308065
+2026-12-13 02:13:23,150 | INFO    | ebay.SearchFlow | Collected #3: 9.89 ILS | Original Huawei Fast Charging USB Type-C Cable For P9 Honor  | https://www.ebay.com/itm/152931226329
+2026-12-13 02:13:23,154 | INFO    | ebay.SearchFlow | Search 'usb c cable' <= 15.0 returned 3/3 items
+2026-12-13 02:13:23,154 | INFO    | ebay.CartFlow | Variant seed 338475 (replay with EBAY_RANDOM_SEED=338475)
+2026-12-13 02:13:49,319 | INFO    | ebay.CartFlow | ADDED item 1: 1M USB Type C Charging Cable Phone Charger Cable for Android | variants=none | https://www.ebay.com/itm/317727161471
+2026-12-13 02:14:21,781 | INFO    | ebay.CartFlow | ADDED item 2: New 3.3FT 60W USB C to USB C Cable Type C Nylon Braided &Fas | variants={'Color': 'White'} | https://www.ebay.com/itm/336788308065
+2026-12-13 02:14:42,486 | INFO    | ebay.CartFlow | ADDED item 3: Original Huawei Fast Charging USB Type-C Cable For P9 Honor  | variants=none | https://www.ebay.com/itm/152931226329
+2026-12-13 02:14:42,732 | INFO    | ebay.CartFlow | Added 3/3 items, skipped 0: {}
+2026-12-13 02:14:50,843 | INFO    | ebay.CartPage | Cart items subtotal text: 'ILS 23.39'
+2026-12-13 02:14:51,063 | INFO    | ebay.CartPage | Cart order subtotal incl. shipping text: 'ILS 26.71'
+2026-12-13 02:14:51,063 | INFO    | ebay.CartFlow | Cart items subtotal 23.39 ILS (order subtotal incl. shipping 26.71 ILS) | threshold 15.0 x 3 = 45.0 ILS | items in cart: 3
+2026-12-13 02:37:01,869 | INFO    | ebay.conftest | Loaded Settings(profile='attach', base_url='https://www.ebay.com', browser='chromium', connection='cdp', headless=False, auth_mode='guest', currency='ILS', max_search_pages=None, username=None, password=None)
+2026-12-13 02:37:01,869 | INFO    | ebay.conftest | Attaching to running Chrome via CDP at http://localhost:9222
+2026-12-13 02:37:15,077 | INFO    | ebay.CartFlow | Removed 3 leftover item(s) from the cart
+2026-12-13 02:37:15,077 | INFO    | ebay.AuthFlow | Auth mode: guest (no sign-in, guest cart)
+2026-12-13 02:37:39,674 | INFO    | ebay.SearchResultsPage | Applying price filter via UI: min=None max=30.0
+2026-12-13 02:37:51,041 | INFO    | ebay.SearchResultsPage | Found 60 valid result cards (of 60) on https://www.ebay.com/sch/i.html?_nkw=cotton%20t-shirt&_sacat=0&_from=R40&rt=nc&_udhi=30
+2026-12-13 02:37:51,041 | INFO    | ebay.SearchFlow | Collected #1: 24.85 ILS | Realtree Mens Large T-Shirt Red Short Sleeve | https://www.ebay.com/itm/388957257952
+2026-12-13 02:37:51,041 | INFO    | ebay.SearchFlow | Collected #2: 3.43 ILS | Boys Bundle Size 7-8 | https://www.ebay.com/itm/198853958377
+2026-12-13 02:37:51,041 | INFO    | ebay.SearchFlow | Collected #3: 12.82 ILS | Y2K Men's "Pretty Toxic" Graphic T Shirt White, size L, Shor | https://www.ebay.com/itm/317949486005
+2026-12-13 02:37:51,056 | INFO    | ebay.SearchFlow | Collected #4: 13.51 ILS | Men’s Adidas Top Size S | https://www.ebay.com/itm/840128340128
+2026-12-13 02:37:51,058 | INFO    | ebay.SearchFlow | Search 'cotton t-shirt' <= 30.0 returned 4/4 items
+2026-12-13 02:37:51,058 | INFO    | ebay.CartFlow | Variant seed 946592 (replay with EBAY_RANDOM_SEED=946592)
+2026-12-13 02:38:22,714 | INFO    | ebay.CartFlow | ADDED item 1: Realtree Mens Large T-Shirt Red Short Sleeve | variants=none | https://www.ebay.com/itm/388957257952
+2026-12-13 02:38:55,722 | WARNING | ebay.CartFlow | SKIPPED item 2: listing ended / out of stock / no 'Add to cart' button | https://www.ebay.com/itm/198853958377
+2026-12-13 02:39:24,334 | INFO    | ebay.CartFlow | ADDED item 3: Y2K Men's "Pretty Toxic" Graphic T Shirt White, size L, Shor | variants=none | https://www.ebay.com/itm/317949486005
+2026-12-13 02:39:58,355 | INFO    | ebay.CartFlow | ADDED item 4: Men’s Adidas Top Size S | variants=none | https://www.ebay.com/itm/840128340128
+2026-12-13 02:39:58,627 | INFO    | ebay.CartFlow | Added 3/4 items, skipped 1: {'https://www.ebay.com/itm/198853958377': "listing ended / out of stock / no 'Add to cart' button"}
+2026-12-13 02:40:05,377 | INFO    | ebay.CartPage | Cart items subtotal text: 'ILS 51.18'
+2026-12-13 02:40:05,614 | INFO    | ebay.CartPage | Cart order subtotal incl. shipping text: 'ILS 277.40'
+2026-12-13 02:40:05,614 | INFO    | ebay.CartFlow | Cart items subtotal 51.18 ILS (order subtotal incl. shipping 277.40 ILS) | threshold 30.0 x 3 = 90.0 ILS | items in cart: 3
+2026-12-13 04:02:54,472 | INFO    | ebay.conftest | Loaded Settings(profile='attach', base_url='https://www.ebay.com', browser='chromium', connection='cdp', headless=False, auth_mode='guest', currency='ILS', max_search_pages=None, username=None, password=None)
+2026-12-13 04:02:54,474 | INFO    | ebay.conftest | Attaching to running Chrome via CDP at http://localhost:9222
+2026-12-13 04:03:15,104 | INFO    | ebay.CartFlow | Removed 3 leftover item(s) from the cart
+2026-12-13 04:03:15,118 | INFO    | ebay.AuthFlow | Auth mode: guest (no sign-in, guest cart)
+2026-12-13 04:03:58,210 | INFO    | ebay.SearchResultsPage | Applying price filter via UI: min=None max=220.0
+2026-12-13 04:04:11,012 | INFO    | ebay.SearchResultsPage | Found 60 valid result cards (of 60) on https://www.ebay.com/sch/i.html?_nkw=shoes&_sacat=0&_from=R40&rt=nc&_udhi=220
+2026-12-13 04:04:11,012 | INFO    | ebay.SearchFlow | Collected #1: 82.93 ILS | Reebok Classic Leather Infant Toddler Girls Size 7 Pink Whit | https://www.ebay.com/itm/178275453505
+2026-12-13 04:04:11,012 | INFO    | ebay.SearchFlow | Collected #2: 49.74 ILS | toddler girls shoes size 7c | https://www.ebay.com/itm/178275474822
+2026-12-13 04:04:11,016 | INFO    | ebay.SearchFlow | Collected #3: 192.47 ILS | Men’s high top canvas shoes Christmas Gift Holiday Matching | https://www.ebay.com/itm/920102355268
+2026-12-13 04:04:11,016 | INFO    | ebay.SearchFlow | Collected #4: 15.15 ILS | Reebok Sneakers | https://www.ebay.com/itm/377715225609
+2026-12-13 04:04:11,018 | INFO    | ebay.SearchFlow | Collected #5: 99.19 ILS | Snowcourt Low Men's All White Low Top Sneakers Classic Court | https://www.ebay.com/itm/377713322634
+2026-12-13 04:04:11,023 | INFO    | ebay.SearchFlow | Search 'shoes' <= 220.0 returned 5/5 items
+2026-12-13 04:04:11,029 | INFO    | ebay.CartFlow | Variant seed 942642 (replay with EBAY_RANDOM_SEED=942642)
+2026-12-13 04:05:01,313 | INFO    | ebay.CartFlow | ADDED item 1: Reebok Classic Leather Infant Toddler Girls Size 7 Pink Whit | variants=none | https://www.ebay.com/itm/178275453505
+2026-12-13 04:05:50,332 | INFO    | ebay.CartFlow | ADDED item 2: toddler girls shoes size 7c | variants=none | https://www.ebay.com/itm/178275474822
+2026-12-13 04:06:56,691 | INFO    | ebay.CartFlow | ADDED item 3: Men’s high top canvas shoes Christmas Gift Holiday Matching | variants={'Color': 'Black', 'Size': '5'} | https://www.ebay.com/itm/920102355268
+2026-12-13 04:07:41,876 | WARNING | ebay.CartFlow | SKIPPED item 4: variant selection / add to cart timed out: Locator.click: Timeout 15000ms exceeded. | https://www.ebay.com/itm/377715225609
+2026-12-13 04:08:27,145 | INFO    | ebay.CartFlow | ADDED item 5: Snowcourt Low Men's All White Low Top Sneakers Classic Court | variants={'US Shoe Size': '7'} | https://www.ebay.com/itm/377713322634
+2026-12-13 04:08:27,488 | INFO    | ebay.CartFlow | Added 4/5 items, skipped 1: {'https://www.ebay.com/itm/377715225609': 'variant selection / add to cart timed out: Locator.click: Timeout 15000ms exceeded.'}
+2026-12-13 04:08:36,409 | INFO    | ebay.CartPage | Cart items subtotal text: 'ILS 424.33'
+2026-12-13 04:08:37,013 | INFO    | ebay.CartPage | Cart order subtotal incl. shipping text: 'ILS 620.77'
+2026-12-13 04:08:37,014 | INFO    | ebay.CartFlow | Cart items subtotal 424.33 ILS (order subtotal incl. shipping 620.77 ILS) | threshold 220.0 x 4 = 880.0 ILS | items in cart: 4
