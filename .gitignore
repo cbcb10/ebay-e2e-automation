@@ -25,3 +25,4 @@ traces/
 reports/*
 !reports/.gitkeep
 !reports/sample/
+PROJECT_STRUCTURE.md
