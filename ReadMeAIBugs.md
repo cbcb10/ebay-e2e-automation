@@ -1,77 +1,109 @@
 # AI-Generated Code – Bug Review
 
-> Template. Will be completed once the AI-generated code is provided.
+
 
 ## Reviewed Code
 
 ```python
-# <paste the reviewed code here>
+from playwright.sync_api import sync_playwright
+from selenium import webdriver
+import time
+def test_search_functionality () :
+browser = sync_playwright () .start () .chromium. launch ()
+page = browser.new_page ()
+page.goto("https://example.com")
+time.sleep (2)
+search_box = page. locator ("#search")
+search_box. fill ("playwright testing")
+page.locator (".button") .click()
+time.sleep (3)
+results = page.locator(".result-item")
+browser.close ()
 ```
 
 ## Summary
 
 | # | Line(s) | Problem (short) | Severity |
 |---|---|---|---|
-| 1 |  |  |  |
-| 2 |  |  |  |
-| 3 |  |  |  |
+| 1 |  2|  Unnecessary|  Low|
+| 2 |  8/9 |  Inefficient and unreliable|  Medium|
+| 3 |  12|  Unreliable|  High|
+| 4 |  15|  Unreliable|  Medium|
 
 ---
 
-## Bug 1 – <title>
+## Bug 1 - Unused Selenium Import
 
-**Location:** line(s) …
+Location: line 2
 
 **Problematic code:**
-```python
-```
+
+from selenium import webdriver
+
 
 **Why it is a bug:**
 
-**Impact:**
+Unnecessary import of Selenium – it is not used anywhere in the code.
+
+
 
 **Fix:**
-```python
-```
 
----
+Remove this line
 
-## Bug 2 – <title>
 
-**Location:** line(s) …
+
+## Bug 2 – Unreliable Fixed Sleep After Navigation
+
+Location: line 9 (and 13) 
 
 **Problematic code:**
-```python
-```
+
+time.sleep (2)
 
 **Why it is a bug:**
 
-**Impact:**
+Using `sleep` after `goto()` is not recommended because we cannot predict exactly how long the page will take to load. This can lead to unnecessary waiting if the page loads faster than expected, or cause failures if the page takes longer to load and the test tries to interact with it before it is ready.
+
 
 **Fix:**
-```python
-```
+
+page.goto("https://example.com", wait_until = "domcontentloaded")
 
 ---
 
-## Bug 3 – <title>
+## Bug 3 – Ambiguous Button Selector
 
-**Location:** line(s) …
+**Location:** line 12 …
 
 **Problematic code:**
-```python
-```
+
+page.locator (".button") .click()
 
 **Why it is a bug:**
 
-**Impact:**
+Selecting a button using the ".button" class selector is incorrect because multiple buttons may share the same class.
+
 
 **Fix:**
-```python
-```
+search_box.press("Enter")
 
 ---
 
-## Additional Observations (optional)
+## Bug 4 – Missing Browser Cleanup in a Finally Block
 
-- 
+**Location:** line 15 …
+
+**Problematic code:**
+
+browser.close ()
+
+**Why it is a bug:**
+
+Closing the browser without using a finally block is incorrect because if an unexpected failure occurs, the browser may remain open.
+
+**Fix:**
+
+Add a finally block before closing the browser.
+
+
