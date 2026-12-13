@@ -34,11 +34,15 @@ def take_screenshot(
     directory: Path = DEFAULT_SCREENSHOTS_DIR,
     full_page: bool = False,
     mask_selectors: Sequence[str] = (),
+    timeout_ms: float | None = None,
 ) -> Path:
-    """Save a PNG of the page (elements matching ``mask_selectors`` covered), attach it to Allure, return the path."""
+    """Save a PNG of the page (elements matching ``mask_selectors`` covered), attach it to Allure, return the path.
+
+    ``timeout_ms`` bounds the capture (None = the page's default timeout).
+    """
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{_safe_file_name(name)}.png"
-    page.screenshot(path=str(path), full_page=full_page, mask=mask_locators(page, mask_selectors))
+    page.screenshot(path=str(path), full_page=full_page, mask=mask_locators(page, mask_selectors), timeout=timeout_ms)
     allure.attach.file(str(path), name=name, attachment_type=allure.attachment_type.PNG)
     return path
 

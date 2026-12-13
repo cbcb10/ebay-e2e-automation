@@ -92,10 +92,14 @@ class BasePage:
         except PlaywrightTimeoutError:
             return False
 
-    def screenshot(self, name: str) -> Path:
-        """Take a screenshot of the current page via utils.screenshot, with the delivery location masked."""
+    def screenshot(self, name: str, timeout_ms: float | None = None) -> Path:
+        """Take a screenshot of the current page via utils.screenshot, with the delivery location masked.
+
+        ``timeout_ms`` bounds the capture (None = the page's default timeout).
+        """
         return take_screenshot(
-            self.page, name, directory=self.settings.screenshots_dir, mask_selectors=PRIVATE_INFO_SELECTORS
+            self.page, name, directory=self.settings.screenshots_dir, mask_selectors=PRIVATE_INFO_SELECTORS,
+            timeout_ms=timeout_ms,
         )
 
     def check_captcha(self) -> None:

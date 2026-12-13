@@ -35,6 +35,8 @@ from utils.logger import configure_logging, get_logger
 from utils.screenshot import safe_name
 
 PHASE_REPORTS_KEY: pytest.StashKey[dict[str, pytest.TestReport]] = pytest.StashKey()
+# A failure screenshot is best effort: a tab that cannot be captured quickly is skipped, so teardown never hangs.
+FAILURE_SCREENSHOT_TIMEOUT_MS: int = 5000
 log = get_logger("conftest")
 
 
@@ -174,8 +176,11 @@ def _attach_failure_artifacts(
         try:
             allure.attach(open_page.url, name=f"failure_url_tab_{index}",
                           attachment_type=allure.attachment_type.URI_LIST)
+            # A background tab of the attached (headed) Chrome may not render, and its screenshot then times out.
+            open_page.bring_to_front()
             # BasePage.screenshot masks the private delivery-location elements, like every other screenshot.
-            BasePage(open_page, settings).screenshot(f"failure_screenshot_tab_{index}")
+            BasePage(open_page, settings).screenshot(f"failure_screenshot_tab_{index}",
+                                                     timeout_ms=FAILURE_SCREENSHOT_TIMEOUT_MS)
         except PlaywrightError as error:
             log.warning("Could not capture failure screenshot of tab %d (%s): %s",
                         index, open_page.url, str(error).splitlines()[0] if str(error) else type(error).__name__)
