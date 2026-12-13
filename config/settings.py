@@ -43,6 +43,7 @@ SUPPORTED_CONNECTIONS: frozenset[str] = frozenset({CONNECTION_LAUNCH, CONNECTION
 TRUE_VALUES: frozenset[str] = frozenset({"1", "true", "yes", "on"})
 CURRENCY_CODE_PATTERN: re.Pattern[str] = re.compile(r"^[A-Z]{3}$")
 CURRENCY_MISMATCH_HINT: str = "Set EBAY_CURRENCY (or 'currency' in config.yaml) to the currency eBay displays."
+NO_LIMIT_VALUES: frozenset[str] = frozenset({"", "none", "null"})
 
 
 def _to_bool(value: str) -> bool:
@@ -53,6 +54,13 @@ def _to_bool(value: str) -> bool:
 def _to_currency(value: str) -> str:
     """Normalize a currency code ('ils ' -> 'ILS')."""
     return value.strip().upper()
+
+
+def _to_optional_int(value: Any) -> int | None:
+    """Convert a YAML / env value to int, or None for null, '', 'none' or 'null' (= no limit)."""
+    if value is None or (isinstance(value, str) and value.strip().lower() in NO_LIMIT_VALUES):
+        return None
+    return int(value)
 
 
 # env var -> (path inside the merged YAML dict, converter)
@@ -70,7 +78,10 @@ ENV_OVERRIDES: dict[str, tuple[tuple[str, ...], Callable[[str], Any]]] = {
     "EBAY_RANDOM_SEED": (("random_seed",), int),
     "EBAY_LOCALE": (("locale",), str),
     "EBAY_CURRENCY": (("currency",), _to_currency),
+    "EBAY_MAX_SEARCH_PAGES": (("max_search_pages",), _to_optional_int),
 }
+# Env vars whose empty value is meaningful ('' = no limit) instead of "not set".
+EMPTY_MEANS_NONE_ENV_VARS: frozenset[str] = frozenset({"EBAY_MAX_SEARCH_PAGES"})
 
 
 @dataclass(frozen=True)
@@ -92,6 +103,7 @@ class Settings:
     viewport_height: int
     locale: str
     currency: str
+    max_search_pages: int | None
     screenshots_dir: Path
     traces_dir: Path
     logs_dir: Path
@@ -115,7 +127,7 @@ class Settings:
         return (
             f"Settings(profile={self.profile!r}, base_url={self.base_url!r}, browser={self.browser!r}, "
             f"connection={self.connection!r}, headless={self.headless}, auth_mode={self.auth_mode!r}, "
-            f"currency={self.currency!r}, "
+            f"currency={self.currency!r}, max_search_pages={self.max_search_pages!r}, "
             f"username={self.username!r}, password={masked!r})"
         )
 
@@ -159,7 +171,7 @@ def _apply_env_overrides(raw: dict[str, Any]) -> dict[str, Any]:
     result = copy.deepcopy(raw)
     for env_var, (path, convert) in ENV_OVERRIDES.items():
         value = os.getenv(env_var)
-        if value is None or value == "":
+        if value is None or (value == "" and env_var not in EMPTY_MEANS_NONE_ENV_VARS):
             continue
         target = result
         for key in path[:-1]:
@@ -186,6 +198,7 @@ def _build_settings(raw: dict[str, Any], profile_name: str) -> Settings:
         viewport_height=int(raw["viewport"]["height"]),
         locale=str(raw["locale"]),
         currency=_to_currency(str(raw["currency"])),
+        max_search_pages=_to_optional_int(raw.get("max_search_pages")),
         screenshots_dir=PROJECT_ROOT / raw["screenshots_dir"],
         traces_dir=PROJECT_ROOT / raw["traces_dir"],
         logs_dir=PROJECT_ROOT / raw["logs_dir"],
@@ -209,3 +222,7 @@ def _validate(settings: Settings) -> None:
         raise ValueError(f"Invalid currency '{settings.currency}'. Use a 3-letter ISO code such as ILS or USD")
     if min(settings.default_timeout_ms, settings.navigation_timeout_ms, settings.interstitial_timeout_ms) <= 0:
         raise ValueError("Timeouts must be positive")
+    if settings.max_search_pages is not None and settings.max_search_pages < 1:
+        raise ValueError(
+            f"Invalid max_search_pages {settings.max_search_pages}. Use a positive number, or null / 'none' for no cap"
+        )

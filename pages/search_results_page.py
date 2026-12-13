@@ -4,7 +4,8 @@ Responsible for:
     Locators and single actions on the results page: applying the min/max
     price filter, extracting result cards with XPath (url + title + parsed
     price, skipping ghost/placeholder cards and the "fewer words" section),
-    and pagination (has next / go next).
+    and pagination (has next / next URL / go next, with page URLs normalized
+    so the flow can recognize a repeated page).
 
 Must NOT:
     Decide which items qualify (<= max price), how many to collect, or when
@@ -17,7 +18,7 @@ from __future__ import annotations
 
 import re
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 
 from pages.base_page import BasePage
 from utils.models import PriceParseError, ResultItem
@@ -26,6 +27,13 @@ from utils.price_parser import parse_price
 ITEM_ID_PATTERN: re.Pattern[str] = re.compile(r"/itm/(?:[^/?#]+/)?(\d{6,})")
 GHOST_ITEM_ID: str = "123456"
 GHOST_TITLE: str = "Shop on eBay"
+# Query params that track the click (where it came from, campaign, session) and do not change which results
+# are shown. Dropped before page URLs are compared; anything not listed here is kept, so two different result
+# pages are never mistaken for the same one.
+TRACKING_URL_PARAMS: frozenset[str] = frozenset({
+    "_trksid", "_trkparms", "_from", "rt", "_odkw", "_osacat",
+    "mkcid", "mkrid", "mkevt", "campid", "toolid", "customid", "hash", "amdata", "itmmeta",
+})
 
 
 class SearchResultsPage(BasePage):
@@ -118,6 +126,29 @@ class SearchResultsPage(BasePage):
             return False
         first = next_link.first
         return first.get_attribute("aria-disabled") != "true" and bool(first.get_attribute("href"))
+
+    def current_url(self) -> str:
+        """Return the current results page URL, normalized for comparison (see normalize_page_url)."""
+        return self.normalize_page_url(self.page.url)
+
+    def next_page_url(self) -> str | None:
+        """Return the normalized URL the enabled 'Next' link points to, or None if there is no next page."""
+        if not self.has_next_page():
+            return None
+        href = self.page.locator(self.NEXT_PAGE_SELECTOR).first.get_attribute("href") or ""
+        return self.normalize_page_url(urljoin(self.page.url, href))
+
+    @staticmethod
+    def normalize_page_url(url: str) -> str:
+        """Return ``url`` without tracking params or fragment, with lower-case host and sorted params.
+
+        Used only to compare result pages; navigation always uses the link as eBay rendered it.
+        """
+        parts = urlparse(url)
+        query = sorted((key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True)
+                       if key.lower() not in TRACKING_URL_PARAMS)
+        return urlunparse(parts._replace(scheme=parts.scheme.lower(), netloc=parts.netloc.lower(),
+                                         query=urlencode(query), fragment=""))
 
     def go_to_next_page(self) -> None:
         """Navigate to the 'Next' page URL and wait for the new results page to load."""

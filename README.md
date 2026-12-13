@@ -103,8 +103,8 @@ TEST_PROFILE=attach .venv/bin/python -m pytest          # attach profile (see be
 Configuration: [`config/config.yaml`](config/config.yaml) holds the defaults and the profiles (`local`, `ci`, `attach`).
 These values can be overridden with env vars: `EBAY_BASE_URL`, `EBAY_BROWSER`, `EBAY_HEADLESS`, `EBAY_SLOW_MO_MS`,
 `EBAY_CONNECTION`, `EBAY_CDP_URL`, `EBAY_DEFAULT_TIMEOUT_MS`, `EBAY_NAVIGATION_TIMEOUT_MS`, `EBAY_INTERSTITIAL_MS`,
-`EBAY_AUTH_MODE`, `EBAY_RANDOM_SEED`, `EBAY_LOCALE`, `EBAY_CURRENCY`. Credentials come only from `EBAY_USERNAME` /
-`EBAY_PASSWORD`.
+`EBAY_AUTH_MODE`, `EBAY_RANDOM_SEED`, `EBAY_LOCALE`, `EBAY_CURRENCY`, `EBAY_MAX_SEARCH_PAGES` (empty or `none` =
+no cap). Credentials come only from `EBAY_USERNAME` / `EBAY_PASSWORD`.
 
 `currency` (default `ILS`) is the currency of the `max_price` values (see the currency note above).
 
@@ -257,6 +257,14 @@ the default launch mode: `Remove-Item Env:TEST_PROFILE` (PowerShell) or `unset T
 - **Currency:** `max_price` is in the configured `currency` (default ILS, `EBAY_CURRENCY` to change it). There is
   no FX conversion. Result prices and the cart total are compared as `Money`, so a price in another currency raises
   `CurrencyMismatchError` instead of being compared by its bare number.
+- **Paging:** when a results page has fewer than `limit` items within budget and there is an enabled "Next" link,
+  the search moves to the next page. It stops when `limit` items are collected or there is no "Next" page; by
+  default there is **no page cap**. Two loop guards stop earlier, with a warning that the result may be partial: the
+  next (or newly opened) page URL was already visited (tracking params such as `_trksid`, `_from`, `rt` are ignored
+  when comparing), or a page shows no item URL that was not already seen on an earlier page (repeated or empty
+  results). A page whose items are all new but over budget is normal and does not stop paging. To bound live runs
+  (time, bot protection), set `max_search_pages` in `config.yaml` or `EBAY_MAX_SEARCH_PAGES=<n>`; a capped search
+  also logs a "may be partial" warning.
 - **Price ranges** ("$10.00 to $20.00") are judged by their **upper bound**, so any random variant stays within budget.
 - **Random variants:** for every variant picker (size, color, …) the flow picks a random value among the available
   ones (disabled, out-of-stock and placeholder options are excluded). Each test uses a new random seed, logged and
@@ -300,7 +308,7 @@ ebay-e2e-automation/
 | utils | Generic helpers with no eBay knowledge; shared models & exceptions | `price_parser.py`, `logger.py`, `screenshot.py`, `random_selector.py`, `data_loader.py`, `models.py` | nothing (external libs only) |
 | pages | One class per eBay page: locators + single actions. No business logic, no asserts | `base_page.py`, `home_page.py`, `login_page.py`, `search_results_page.py`, `product_page.py`, `cart_page.py` | utils, config.Settings |
 | flows | The assignment's business functions; decide *what* to do, use pages to do it. No locators | `auth_flow.py`, `search_flow.py`, `cart_flow.py` | pages, utils, config.Settings |
-| tests | Fixtures, parametrization, calls to flows. No locators, no logic | `conftest.py`, `test_ebay_cart.py`, unit tests (`test_price_parser.py`, `test_settings.py`, `test_search_rules.py`, `test_search_paging.py`, `test_cart_check.py`), component test `test_product_variants.py` | flows, config, utils; pages only in conftest (failure screenshots) and the component test |
+| tests | Fixtures, parametrization, calls to flows. No locators, no logic | `conftest.py`, `test_ebay_cart.py`, unit tests (`test_price_parser.py`, `test_settings.py`, `test_search_rules.py`, `test_search_paging.py`, `test_cart_check.py`), component test `test_product_variants.py` | flows, config, utils; pages only in conftest (failure screenshots), the component test and `test_search_paging` (the pure `normalize_page_url`) |
 
 ### One-way dependency rule
 

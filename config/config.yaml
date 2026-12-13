@@ -30,6 +30,11 @@ defaults:
   # from the buyer's location; every result price and the cart total must be in this currency,
   # otherwise the run fails with CurrencyMismatchError. ILS = what eBay shows on the development machine.
   currency: "ILS"
+  # Optional safety cap on search result pages. null = no cap (the assignment's rule): paging stops only
+  # when `limit` items are collected, there is no "Next" page, or a page / its items repeat (loop guard).
+  # Set a positive number (or EBAY_MAX_SEARCH_PAGES; '' or 'none' = no cap) to bound live runs;
+  # a capped search logs a warning that the result may be partial.
+  max_search_pages: null
   screenshots_dir: "reports/screenshots"
   traces_dir: "reports/traces"
   logs_dir: "logs"
